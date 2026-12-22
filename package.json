@@ -1,7 +1,7 @@
 {
-  "name": "walter-public",
+  "name": "elliot-english-teacher",
   "version": "0.1.0",
-  "description": "Interactive 3D Meebit agent body with live MeebMouth lip-sync, multi-brain AI support, and an open HTTP/JS stage API.",
+  "description": "Voice-only English teacher for French speakers, played by a 3D Meebit. Built on MeebCo's Walter.",
   "type": "module",
   "license": "MIT",
   "engines": {

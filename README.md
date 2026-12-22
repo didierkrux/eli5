@@ -11,8 +11,8 @@ It is built on MeebCo's open-source [Walter](https://github.com/MeebCo/walter-pu
 **Requirements:** Node.js `>= 20.10.0` (22 LTS recommended) and a modern browser. Works on macOS, Windows, and Linux.
 
 ```bash
-git clone https://github.com/didierkrux/walter-public.git
-cd walter-public
+git clone https://github.com/didierkrux/elliot-english-teacher.git
+cd elliot-english-teacher
 npm start
 ```
 
@@ -88,7 +88,7 @@ Let Claude Desktop, Claude Code, Cursor, or any MCP client pilot your live 3D Me
 
 **Claude Code CLI:**
 ```bash
-claude mcp add meebit -- node /absolute/path/to/walter-public/mcp.mjs
+claude mcp add meebit -- node /absolute/path/to/elliot-english-teacher/mcp.mjs
 ```
 
 **Claude Desktop (`claude_desktop_config.json`) or Cursor:**
@@ -97,7 +97,7 @@ claude mcp add meebit -- node /absolute/path/to/walter-public/mcp.mjs
   "mcpServers": {
     "meebit": {
       "command": "node",
-      "args": ["/absolute/path/to/walter-public/mcp.mjs"],
+      "args": ["/absolute/path/to/elliot-english-teacher/mcp.mjs"],
       "env": { "MEEBIT_URL": "http://127.0.0.1:8799" }
     }
   }
