@@ -14,7 +14,7 @@ const learn=query.get('full')!=='1'&&query.get('webcam')!=='1'
 document.body.classList.toggle('learn',learn)
 let homeOpen=learn
 let learners=null
-const status=$('#status'), rule=$('#rule'), input=$('#prompt')
+const said=$('#said'), status=$('#status'), rule=$('#rule'), input=$('#prompt')
 const post=(path,data)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 
 const DEFAULT_MEEBIT_ID=5061
@@ -263,13 +263,16 @@ function showCaption(){
   for(const part of line.replace(/"([^"]+)"/g,'“$1”').split(/(“[^”]+”)/).filter(Boolean)){
     text.append(part.startsWith('“')?Object.assign(document.createElement('b'),{lang:'en',textContent:part.slice(1,-1)}):part)
   }
-  status.replaceChildren(text)
+  // In the course, what Elliot said has its own place and stays readable until he speaks again.
+  if(learn){said.replaceChildren(text);said.hidden=false}
+  else status.replaceChildren(text)
 }
+function clearSaid(){said.replaceChildren();said.hidden=true}
 
 // A long caption scrolls along with the voice, so its last sentence (usually the question) is seen.
 function scrollCaption(now){
-  const extra=status.scrollHeight-status.clientHeight
-  if(captionSeconds&&extra>0)status.scrollTop=extra*Math.max(0,Math.min(1,((now-captionStart)/1000/captionSeconds-.25)/.55))
+  const box=learn?said:status, extra=box.scrollHeight-box.clientHeight
+  if(captionSeconds&&extra>0)box.scrollTop=extra*Math.max(0,Math.min(1,((now-captionStart)/1000/captionSeconds-.25)/.55))
 }
 
 function display(){
@@ -438,6 +441,7 @@ function renderChoices(){
 async function startLesson(ask){
   unlock()
   if(!learners.ready(ask))return
+  clearSaid()
   if(activeVisual)showVisualCard(null)
   mic.setBargeIn(true)
   // Opened by this tap, so the learner can simply answer when the character stops talking.
@@ -600,6 +604,7 @@ function run(plan,id=null,from='Quick action'){
     const kept=plan.moves.filter(k=>!/^(walk|run|red|faceBlue|faceRed|faceDesk)/.test(k))
     plan={...plan,moves:kept.length?kept:[plan.line?'speak':'nod']}
   }
+  if(learn)status.textContent=''
   body.cancel();line=plan.line||'';preloadedVoice=plan.preloadedVoice||null
   if(plan.visual)showVisualCard(plan.visual)
   if(line){lastDiscussion={...lastDiscussion,reply:line};updateDesk()}
@@ -845,6 +850,7 @@ async function init(){
   }
   $('#practiceBtn').onclick=()=>{
     if(!document.body.classList.contains('home'))stop()
+    clearSaid()
     lessonGroup=null;openHome(true)
   }
   const talk=$('#micButton')
