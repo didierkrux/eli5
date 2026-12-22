@@ -184,13 +184,14 @@ export class Learners {
     await this.save()
     return {status:200,learner:this.scoped(l)}
   }
-  // What everyone may see: names and progress, never facts, codes or conversations.
+  // What everyone may see: names and progress, never facts, codes or conversations. The owner, on the Mac, also gets
+  // each personal code, to help a learner whose browser forgot them.
   async board({me=null,owner=false}={}){
     const list=await this.current()
     const rows=await Promise.all(list.map(async l=>{
       const {tutor}=await this.memory(l.id).snapshot()
       const skills=SKILLS.map(name=>({name,level:tutor.skills.find(s=>s.name===name)?.level||0}))
-      return {name:l.name,skills,stars:skills.reduce((n,s)=>n+s.level,0),turns:l.turns,days:l.days,you:l.id===me?.id,...(owner?{id:l.id}:{}),joinedAt:l.joinedAt}
+      return {name:l.name,skills,stars:skills.reduce((n,s)=>n+s.level,0),turns:l.turns,days:l.days,you:l.id===me?.id,...(owner?{id:l.id,code:l.code}:{}),joinedAt:l.joinedAt}
     }))
     rows.sort((a,b)=>b.stars-a.stars||b.turns-a.turns||a.joinedAt-b.joinedAt)
     return {learners:rows.map(({joinedAt,...r})=>r)}

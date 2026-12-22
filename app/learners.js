@@ -115,7 +115,7 @@ export function createLearners({boot,onJoined}){
           if(l.you)return location.reload()
           board=await r.json();drawBoard();drawNote()
         }
-        row.append(out)
+        row.append(el('small',{},L('Personal code: ','Code personnel : '),el('b',{textContent:l.code.replace(/^(.{4})/,'$1-')})),out)
       }
       return row
     }))

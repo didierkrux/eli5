@@ -210,6 +210,7 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
 - **Demo:** without either, visitors can look around but not talk.
 - **How long things last:** each browser keeps its own conversation until its data is cleared (Safari may clear it after 7 days without a visit, unless the app is on the Home Screen). Level and remembered facts are kept on the Mac and deleted after 90 days without a visit.
 - **Leaderboard:** anyone with the address can see learners' names, skill levels, number of spoken answers and days. Remembered facts and conversations are not shown.
+- **Lost access:** open the leaderboard on the Mac itself to read a learner's personal code. They enter it with their name to get their progress back.
 - **Another device:** enter the same name and the personal code shown under **Leaderboard**. With an API key, enter the key again there.
 - **Token use:** each reply's token count is saved under `usage` in `work/turns.jsonl`.
 - **Versions:** the home screen shows the version and what changed. For a new version, add it at the top of `app/changelog.js` and set the same number in `package.json`.

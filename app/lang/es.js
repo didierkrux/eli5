@@ -50,7 +50,7 @@ export const TEXT={
   '✓ Access code accepted: you are using this site’s Claude.':'✓ Código de acceso aceptado: usas el Claude del sitio.','✓ You are using your own API key.':'✓ Usas tu propia clave API.',
   'Not unlocked yet: enter the access code to talk.':'Aún sin desbloquear: introduce el código de acceso para hablar.',
   'To continue on another device, enter your name there with this personal code:':'Para seguir en otro dispositivo, introduce allí tu nombre con este código personal:',
-  'Version':'Versión','What’s new':'Novedades','New version ready: update':'Nueva versión lista: actualizar',
+  'Version':'Versión','Personal code:':'Código personal:','What’s new':'Novedades','New version ready: update':'Nueva versión lista: actualizar',
   // Status and voice
   'Disconnected':'Sin conexión','Connecting…':'Conectando…','Stopped':'Detenido','Thinking…':'Pensando…','Go ahead…':'Te escucho…','Listening…':'Escuchando…','Transcribing…':'Transcribiendo…','Hearing you…':'Te oigo…',
   'I missed that. Try again.':'No te entendí. Inténtalo de nuevo.','Please say that again.':'¿Puedes repetirlo?','Try a shorter message.':'Prueba con un mensaje más corto.','Still transcribing. Try that again.':'Aún se está transcribiendo. Inténtalo de nuevo.',

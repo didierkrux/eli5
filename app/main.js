@@ -709,7 +709,10 @@ async function init(){
 
   const enableControls=()=>document.querySelectorAll('button,textarea,select').forEach(el=>el.disabled=false)
   document.querySelectorAll('button,textarea,select').forEach(el=>el.disabled=true)
-  const boot=await fetch('/bootstrap',{cache:'no-store'}).then(r=>r.json()).catch(()=>null)
+  const getBoot=()=>fetch('/bootstrap',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+  let boot=await getBoot()
+  // While the server restarts for an update, wait: without its answer, a known learner would be asked for a name again.
+  for(let i=0;learn&&!boot&&i<15;i++){await new Promise(r=>setTimeout(r,2000));boot=await getBoot()}
   defaultMeebitId=boot?.defaultCharacterId||DEFAULT_MEEBIT_ID
   characters=boot?.characters||[{id:defaultMeebitId,label:`Meebit #${defaultMeebitId}`,head:'meebits_head_male',human:true,available:true,source:'bundled'}]
   const savedChar=characters.find(c=>c.id===boot?.memory?.characterId)||characters.find(c=>c.id===defaultMeebitId)||characters[0]
@@ -1241,7 +1244,8 @@ async function init(){
     $('#helpMe').onclick=askForHelp
     initNews()
     if(learners.me){if(!inEnglishLesson())startEnglish()}
-    else learners.welcome()
+    else if(boot)learners.welcome()
+    else status.textContent='Could not connect. Try again.'
   }
 
   const stream=new EventSource('/events?v=4')

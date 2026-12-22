@@ -18,7 +18,7 @@ export const START='Commençons mon cours d’anglais.'
 
 export const TEXT={
   // Learners
-  'Leaderboard':'Classement','I don’t know':'Je ne sais pas','Could not join. Try again.':'Impossible de s’inscrire. Réessaie.',
+  'Leaderboard':'Classement','I don’t know':'Je ne sais pas','Could not connect. Try again.':'Connexion impossible. Réessaie.','Could not join. Try again.':'Impossible de s’inscrire. Réessaie.',
   'Choose a name of 2 to 20 letters or numbers.':'Choisis un nom de 2 à 20 lettres ou chiffres.',
   'Too many attempts. Try again in 15 minutes.':'Trop d’essais. Réessaie dans 15 minutes.','That code is not right.':'Ce code n’est pas le bon.',
   'That name is already taken. If it is you, enter your personal code.':'Ce nom est déjà pris. Si c’est toi, entre ton code personnel.',

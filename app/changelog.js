@@ -1,5 +1,9 @@
 // What learners see under “What's new”, newest first. The first version must match package.json.
 export const CHANGELOG=[
+  {version:'1.6.2',date:'2026-12-22',
+    en:['During an update, the app waits for Elliot instead of asking for your name again.','On Elliot’s own computer, the leaderboard shows personal codes, to help someone get back in.'],
+    fr:['Pendant une mise à jour, l’appli attend Elliot au lieu de te redemander ton nom.','Sur l’ordinateur d’Elliot, le classement montre les codes personnels, pour aider quelqu’un à revenir.'],
+    es:['Durante una actualización, la app espera a Elliot en vez de volver a pedirte el nombre.','En el ordenador de Elliot, la clasificación muestra los códigos personales para ayudar a quien perdió el acceso.']},
   {version:'1.6.1',date:'2026-12-22',
     en:['Elliot is presented as a language teacher, whatever language you speak.'],
     fr:['Elliot est présenté comme un professeur de langue, quelle que soit la tienne.'],

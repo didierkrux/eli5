@@ -116,6 +116,9 @@ test('talking needs the access code or a key that Anthropic accepts',async t=>{
   const board=await call('GET','/learners')
   assert.doesNotMatch(board.text,/secret|code|"id"|access/)
   assert.equal((await call('GET','/learners',{remote:false})).json.learners.filter(l=>l.id).length,2)
+  // Personal codes show on the Mac only.
+  assert.ok((await call('GET','/learners',{remote:false})).json.learners.every(l=>/^[A-Z0-9]{8}$/.test(l.code)))
+  assert.ok(board.json.learners.every(l=>!('code' in l)&&!('id' in l)))
 })
 
 test('learners from before access codes must unlock, and keep their progress',async t=>{
