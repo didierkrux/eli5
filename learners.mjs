@@ -5,8 +5,9 @@ import {dirname,join} from 'node:path'
 import {MemoryStore} from './memory.mjs'
 
 // Learners share one Elliot. Each has a name, a place, and their own level and remembered facts.
+// They talk either with the access code (on the owner's Claude) or with their own API key.
 const COOKIE='elliot_learner'
-export const AWAY_MS=24*3600*1000   // a place is lost after this long without a visit
+export const AWAY_MS=90*24*3600*1000   // a learner is forgotten after this long without a visit
 export const SKILLS=['Vocabulaire','Grammaire','Compréhension','Expression']
 export const cleanName=raw=>{
   const name=String(raw||'').normalize('NFC').trim().replace(/\s+/g,' ')
@@ -19,6 +20,16 @@ const today=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${d.getMonth()+
 const ALPHABET='23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 const newCode=()=>[...randomBytes(8)].map(b=>ALPHABET[b%32]).join('')
 const tidyCode=raw=>String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'')
+
+const KEY=/^sk-ant-[\w-]{20,300}$/
+export const readKey=req=>{const key=String(req.headers['x-elliot-key']||'').trim();return KEY.test(key)?key:null}
+// Listing models costs nothing and tells whether Anthropic accepts the key.
+async function checkWithAnthropic(key){
+  try{
+    const r=await fetch('https://api.anthropic.com/v1/models?limit=1',{headers:{'x-api-key':key,'anthropic-version':'2023-06-01'},signal:AbortSignal.timeout(10000)})
+    return r.ok?'ok':[401,403].includes(r.status)?'wrong':'down'
+  }catch{return 'down'}
+}
 
 class LearnerMemory extends MemoryStore {
   // The model sometimes returns only the skills it worked on, so the others keep their level.
@@ -52,9 +63,13 @@ export function scopedMemory(owner){
   }})
 }
 
+const refused=r=>r==='ok'?null:r==='limited'
+  ?{status:429,error:'Too many attempts. Try again in 15 minutes.'}
+  :{status:403,needCode:true,error:'That code is not right.'}
+
 export class Learners {
-  constructor({dir=join(process.cwd(),'work'),seats=5,now=Date.now}={}){
-    Object.assign(this,{dir,seats,now,list:[],memories:new Map(),loading:null,writing:Promise.resolve()})
+  constructor({dir=join(process.cwd(),'work'),now=Date.now,askAnthropic=checkWithAnthropic}={}){
+    Object.assign(this,{dir,now,askAnthropic,list:[],memories:new Map(),loading:null,writing:Promise.resolve()})
     this.file=join(dir,'learners.json')
   }
   load(){
@@ -62,6 +77,8 @@ export class Learners {
       try{
         const raw=JSON.parse(await readFile(this.file,'utf8'))
         if(Array.isArray(raw.learners))this.list=raw.learners.filter(l=>l&&cleanName(l.name)&&/^[0-9a-f-]{36}$/.test(l.id)&&l.secret&&l.code)
+        // Before access codes were required, only extra places had used the password.
+        for(const l of this.list){if(l.extra)l.access='code';delete l.extra}
       }catch(e){
         if(e.code!=='ENOENT')await rename(this.file,`${this.file}.corrupt.${Date.now()}`).catch(()=>{})
       }
@@ -86,7 +103,7 @@ export class Learners {
     await this.save()
     for(const {id} of gone){this.memories.delete(id);await rm(join(this.dir,'learners',id+'.json'),{force:true})}
   }
-  // Every read goes through here, so lapsed places open up without a timer.
+  // Every read goes through here, so learners who stopped coming are forgotten without a timer.
   async current(){
     await this.load()
     await this.forget(this.list.filter(l=>this.now()-l.seenAt>=AWAY_MS))
@@ -98,7 +115,7 @@ export class Learners {
     return !!found
   }
   scoped(l){
-    return {id:l.id,name:l.name,code:l.code,memory:this.memory(l.id),recordTurn:async()=>{
+    return {id:l.id,name:l.name,code:l.code,access:l.access||null,memory:this.memory(l.id),recordTurn:async()=>{
       if(!this.list.includes(l))return
       l.turns++
       const day=today(this.now())
@@ -118,38 +135,52 @@ export class Learners {
   hadCookie(req){return String(req.headers.cookie||'').includes(COOKIE+'=')}
   cookie(learner,secure){
     const {secret}=this.list.find(l=>l.id===learner.id)
-    return `${COOKIE}=${learner.id}.${secret}; Path=/; Max-Age=${30*24*3600}; HttpOnly;${secure?' Secure;':''} SameSite=Lax`
+    return `${COOKIE}=${learner.id}.${secret}; Path=/; Max-Age=${AWAY_MS/1000}; HttpOnly;${secure?' Secure;':''} SameSite=Lax`
   }
+  // How someone may talk to Elliot: 'code' uses the owner's Claude, 'own' their API key. trusted is the Mac itself.
   // checkCode(match) runs a guess through the caller's attempt limit and answers 'ok', 'wrong' or 'limited'.
-  // unlocksExtra tells whether the code is the owner's password. trusted is the Mac itself.
-  async join({name:rawName,code,trusted=false,checkCode,unlocksExtra}){
-    const name=cleanName(rawName)
+  async grant({code,apiKey,trusted=false,checkCode,isPassword}){
+    if(trusted)return {access:'code'}
+    if(code)return refused(checkCode(()=>isPassword(code)))||{access:'code'}
+    if(!apiKey)return {status:403,needCode:true,error:'Enter the access code, or use your own API key.'}
+    if(!KEY.test(apiKey))return {status:400,needCode:true,error:'That API key does not look right. It starts with sk-ant-.'}
+    const answer=await this.askAnthropic(apiKey)
+    if(answer==='down')return {status:502,needCode:true,error:'Could not check the key with Anthropic. Try again.'}
+    const no=refused(checkCode(()=>answer==='ok'))
+    return no?{...no,...(no.status===403?{error:'Anthropic refused this API key.'}:{})}:{access:'own'}
+  }
+  async join({name:rawName,code:rawCode,apiKey:rawKey,...how}){
+    const name=cleanName(rawName), code=String(rawCode||'').trim(), apiKey=String(rawKey||'').trim()
     if(!name)return {status:400,error:'Choose a name of 2 to 20 letters or numbers.'}
-    const given=String(code||'').trim()
-    const refused=r=>r==='limited'?{status:429,error:'Too many attempts. Try again in 15 minutes.'}:{status:403,needCode:true,error:'That code is not right.'}
     const taken=(await this.current()).find(l=>fold(l.name)===fold(name))
+    const busy={status:409,needCode:true,error:'That name is already taken. If it is you, enter your personal code.'}
     if(taken){
-      if(!given)return {status:409,needCode:true,error:'That name is already taken. If it is you, enter your personal code.'}
-      const r=checkCode(()=>sameText(tidyCode(given),taken.code))
-      if(r!=='ok')return refused(r)
+      if(!code)return busy
+      const no=refused(how.checkCode(()=>sameText(tidyCode(code),taken.code)))
+      if(no)return no
       taken.seenAt=this.now();await this.save()
       return {status:200,learner:this.scoped(taken)}
     }
-    // Nothing is awaited between counting places and taking one, so two people can't get the last place.
-    const full=this.used()>=this.seats
-    if(full&&!trusted){
-      if(!given)return {status:409,needCode:true,error:'All places are taken for now. Enter the password to open an extra one.'}
-      const r=checkCode(()=>unlocksExtra(given))
-      if(r!=='ok')return refused(r)
-    }
-    const l={id:randomUUID(),secret:randomBytes(24).toString('base64url'),code:newCode(),name,extra:full,joinedAt:this.now(),seenAt:this.now(),turns:0,days:0,lastDay:''}
+    const given=await this.grant({...how,code,apiKey})
+    if(!given.access)return given
+    // Someone may have taken the name while the key was being checked. Nothing is awaited from here to the push.
+    if(this.list.some(l=>fold(l.name)===fold(name)))return busy
+    const l={id:randomUUID(),secret:randomBytes(24).toString('base64url'),code:newCode(),name,access:given.access,joinedAt:this.now(),seenAt:this.now(),turns:0,days:0,lastDay:''}
     this.list.push(l)
     await this.save()
     const learner=this.scoped(l)
     await learner.memory.setTutor({active:true})
     return {status:200,learner}
   }
-  used(){return this.list.filter(l=>!l.extra).length}
+  // A learner who already has a name adds the access code or a key.
+  async unlock(learner,{code,apiKey,...how}){
+    const given=await this.grant({...how,code:String(code||'').trim(),apiKey:String(apiKey||'').trim()})
+    const l=this.list.find(x=>x.id===learner.id)
+    if(!given.access||!l)return given.access?{status:404,error:'Learner not found'}:given
+    l.access=given.access
+    await this.save()
+    return {status:200,learner:this.scoped(l)}
+  }
   // What everyone may see: names and progress, never facts, codes or conversations.
   async board({me=null,owner=false}={}){
     const list=await this.current()
@@ -159,8 +190,6 @@ export class Learners {
       return {name:l.name,skills,stars:skills.reduce((n,s)=>n+s.level,0),turns:l.turns,days:l.days,you:l.id===me?.id,...(owner?{id:l.id}:{}),joinedAt:l.joinedAt}
     }))
     rows.sort((a,b)=>b.stars-a.stars||b.turns-a.turns||a.joinedAt-b.joinedAt)
-    const free=Math.max(0,this.seats-this.used())
-    const next=free?null:Math.min(...list.filter(l=>!l.extra).map(l=>l.seenAt+AWAY_MS))
-    return {seats:this.seats,free,nextFreeAt:next,learners:rows.map(({joinedAt,...r})=>r)}
+    return {learners:rows.map(({joinedAt,...r})=>r)}
   }
 }

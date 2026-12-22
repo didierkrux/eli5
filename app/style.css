@@ -392,6 +392,8 @@ body:not(.learn) #helpMe{display:none}
 #joinDialog label{display:grid;gap:6px;font-size:15px;font-weight:600}
 #joinDialog input{min-height:50px;padding:8px 14px;font-size:17px;font-weight:400;border:1.5px solid var(--border-strong);border-radius:12px;background:#fff}
 #joinDialog input:focus{outline:3px solid #5e6bff55;border-color:var(--meeb-blurple)}
+#joinDialog .joinKey{display:grid;gap:8px}
+#joinDialog [hidden]{display:none}
 #joinDialog .joinError{color:#b3261e}
 #joinDialog .joinError:empty{display:none}
 #boardDialog ol{list-style:none;counter-reset:rank;margin:16px 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}

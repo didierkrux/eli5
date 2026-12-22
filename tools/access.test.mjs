@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import {gunzipSync} from 'node:zlib'
-import {mkdtemp,readdir,rm} from 'node:fs/promises'
+import {mkdtemp,readdir,readFile,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join as joinPath} from 'node:path'
 import {createServer} from '../server.mjs'
@@ -27,8 +27,8 @@ async function start(t,{access={origin,code},...learners}={}){
     })
     req.on('error',reject);req.end(body)
   })
-  const enter=async(name,{code,ip='1.1.1.1',...rest}={})=>{
-    const r=await call('POST','/learners/join',{body:JSON.stringify({name,code}),headers:rest.remote===false?{}:{'cf-connecting-ip':ip},...rest})
+  const enter=async(name,{code:given=code,apiKey,ip='1.1.1.1',...rest}={})=>{
+    const r=await call('POST','/learners/join',{body:JSON.stringify({name,code:given,apiKey}),headers:rest.remote===false?{}:{'cf-connecting-ip':ip},...rest})
     r.cookie=r.headers['set-cookie']?.[0].split(';')[0]
     return r
   }
@@ -74,43 +74,75 @@ test('visitors can look around, but only learners can talk and nobody reaches th
   assert.doesNotMatch(mine.text,/\/Users\/|\/home\/|"projects"|"wallet"|"memories"/)
 })
 
-test('five places, one per name; the password opens extra ones',async t=>{
-  const {call,join}=await start(t)
+const key='sk-ant-api03-'+'x'.repeat(40)
+test('talking needs the access code or a key that Anthropic accepts',async t=>{
+  const asked=[]
+  const {call,join,stateDir}=await start(t,{askAnthropic:async k=>{asked.push(k);return k===key?'ok':'wrong'}})
   for(const bad of ['','a','x'.repeat(21),'<b>hi</b>','a\nb"c'])assert.equal((await join(bad)).status,400,bad)
-  const all=await Promise.all(['Ana','Bob','Chloé','Dan','Eve','Fay','Gus'].map(n=>join(n)))
-  assert.deepEqual(all.map(r=>r.status).sort(),[200,200,200,200,200,409,409])
-  assert.equal((await call('GET','/learners')).json.free,0)
-  assert.equal((await join('Zoe',{code:'nope'})).status,403)
-  const zoe=await join('Zoe',{code})
-  assert.equal(zoe.status,200)
-  assert.equal((await call('GET','/learners')).json.learners.length,6)
+  assert.equal((await join('Ana',{code:''})).status,403)
+  assert.equal((await join('Ana',{code:'nope'})).status,403)
+  assert.equal((await join('Ana',{code:'',apiKey:'hello'})).status,400)
+  assert.equal((await join('Ana',{code:'',apiKey:key+'y'})).status,403)
+  assert.equal(asked.length,1)
+  assert.deepEqual((await call('GET','/learners')).json.learners,[])
 
-  // The same person on another device: name and personal code. The password is not enough to take over a name.
-  assert.equal((await join('zoé')).status,409)
-  assert.equal((await join('Zoe',{code,ip:'2.2.2.2'})).status,403)
-  const again=await join('Zoe',{code:zoe.json.learner.code.toLowerCase(),ip:'2.2.2.2'})
-  assert.equal(again.cookie,zoe.cookie)
+  // With a key: Claude is out of reach on any device that does not send it.
+  const ana=await join('Ana',{code:'',apiKey:key,ip:'2.2.2.2'})
+  assert.equal(ana.json.learner.access,'own')
+  const open=headers=>call('POST','/brain/open',{headers:{cookie:ana.cookie,'x-meebit':'stage',...headers},body:'{"page":"p"}'})
+  const refused=await open({})
+  assert.equal(refused.status,401)
+  assert.equal(refused.json.needAccess,true)
+  const opened=await open({'x-elliot-key':key})
+  assert.equal(opened.status,200)
+  assert.equal(opened.json.transport,'api')
+  for(const f of await readdir(stateDir,{recursive:true}))
+    if(/json/.test(f))assert.doesNotMatch(await readFile(joinPath(stateDir,f),'utf8'),/sk-ant/,f)
+  // The same learner is given the code later and keeps their place.
+  const up=await call('POST','/learners/join',{...as(ana),body:JSON.stringify({code})})
+  assert.equal(up.json.learner.access,'code')
+  assert.equal(up.json.board.learners.length,1)
 
+  // The same person on another device: name and personal code. The access code is not enough to take over a name.
+  assert.equal((await join('aná',{code:''})).status,409)
+  assert.equal((await join('Ana',{ip:'3.3.3.3'})).status,403)
+  const again=await join('Ana',{code:ana.json.learner.code.toLowerCase(),ip:'3.3.3.3'})
+  assert.equal(again.cookie,ana.cookie)
+
+  const twins=await Promise.all(['Bob','Bob'].map(n=>join(n,{ip:'4.4.4.4'})))
+  assert.equal((await call('GET','/learners')).json.learners.length,2,twins.map(r=>r.status).join())
   const board=await call('GET','/learners')
-  assert.doesNotMatch(board.text,/secret|code|"id"/)
-  assert.equal((await call('GET','/learners',{remote:false})).json.learners.filter(l=>l.id).length,6)
+  assert.doesNotMatch(board.text,/secret|code|"id"|access/)
+  assert.equal((await call('GET','/learners',{remote:false})).json.learners.filter(l=>l.id).length,2)
 })
 
-test('a place is lost after 24 hours away and kept by coming back',async t=>{
+test('learners from before access codes must unlock, and keep their progress',async t=>{
+  const dir=await mkdtemp(joinPath(tmpdir(),'learners-'))
+  t.after(()=>rm(dir,{recursive:true,force:true}))
+  const old=(name,extra,n)=>({id:`0000000${n}-0000-4000-8000-000000000000`,secret:'s'.repeat(32),code:'ABCDEFG'+n,name,extra,joinedAt:1,seenAt:Date.now(),turns:3,days:1,lastDay:''})
+  await writeFile(joinPath(dir,'learners.json'),JSON.stringify({learners:[old('Ana',false,2),old('Bob',true,3)]}))
+  const {call}=await start(t,{dir})
+  const who=n=>({headers:{cookie:`elliot_learner=0000000${n}-0000-4000-8000-000000000000.${'s'.repeat(32)}`}})
+  assert.equal((await call('POST','/tutor',{...who(2),body:'{}'})).json.needAccess,true)
+  assert.equal((await call('POST','/tutor',{...who(3),body:'{"active":true}'})).status,200)
+  assert.equal((await call('POST','/learners/join',{...who(2),body:JSON.stringify({code})})).status,200)
+  assert.equal((await call('POST','/tutor',{...who(2),body:'{"active":true}'})).status,200)
+  assert.equal((await call('GET','/learners')).json.learners[0].turns,3)
+})
+
+test('a learner is forgotten after 90 days away and kept by coming back',async t=>{
   let now=Date.now()
-  const {call,join,stateDir}=await start(t,{seats:2,now:()=>now})
+  const {call,join,stateDir}=await start(t,{now:()=>now})
   const ana=await join('Ana'), bob=await join('Bob')
-  now+=20*HOUR
+  now+=80*24*HOUR
   assert.equal((await call('GET','/bootstrap',as(ana))).json.learner.name,'Ana')
-  assert.equal((await join('Cleo')).status,409)
-  now+=5*HOUR
+  now+=11*24*HOUR
   const boot=(await call('GET','/bootstrap',as(bob))).json
   assert.equal(boot.learner,null)
   assert.equal(boot.lapsed,true)
   assert.equal((await call('POST','/tutor',{...as(bob),body:'{}'})).status,401)
   assert.deepEqual((await call('GET','/learners')).json.learners.map(l=>l.name),['Ana'])
   assert.equal((await readdir(joinPath(stateDir,'learners'))).length,1)
-  assert.equal((await join('Cleo')).status,200)
 })
 
 test('each learner has their own progress, which they cannot set themselves',async t=>{
@@ -148,8 +180,7 @@ test('a skill Elliot leaves out of an update keeps its level',async t=>{
 })
 
 test('wrong codes are limited per visitor and overall',async t=>{
-  const {join}=await start(t,{seats:1})
-  await join('Ana')
+  const {join}=await start(t)
   for(let i=0;i<5;i++)assert.equal((await join('Bob',{code:'nope'+i})).status,403)
   assert.equal((await join('Bob',{code})).status,429)
   assert.equal((await join('Bob',{code,ip:'2.2.2.2'})).status,200)

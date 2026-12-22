@@ -796,7 +796,7 @@ export function createBridge({memory,watchers,getCharacter,getProjectContext,onP
         normalized:null,
         error:e.message||'Unknown error'
       },turnLogPath||undefined)
-      emit({error:e.message})
+      emit({error:e.message,...(e.needAccess?{needAccess:true}:{})})
     }
     finally{
       review.close();session.reviews=null;session.busy=false;session.controller=null;session.last=Date.now();res.end()

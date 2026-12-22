@@ -180,11 +180,11 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
    cloudflared tunnel route dns lessons lessons.example.com
    ```
 
-2. Add the address and a password of at least 8 characters to `.env.local`. The password opens extra places when all are taken:
+2. Add the address and an access code of at least 8 characters to `.env.local`. Give the code only to people who may use your Claude account:
 
    ```bash
    PUBLIC_ORIGIN=https://lessons.example.com
-   ACCESS_CODE=<YOUR_PASSWORD>
+   ACCESS_CODE=<YOUR_CODE>
    ```
 
 3. Start the app and the tunnel, each in its own terminal:
@@ -194,14 +194,17 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
    cloudflared tunnel run --url http://127.0.0.1:8799 lessons
    ```
 
-4. Open the address on your phone and enter your name. To install the app, use **Share → Add to Home Screen** in Safari, or **Install app** in Chrome's menu. On iPhone, the installed app may ask for your name again: add your personal code, shown under **Leaderboard**, to get your place back.
+4. Open the address on your phone, then enter your name and the access code. To install the app, use **Share → Add to Home Screen** in Safari, or **Install app** in Chrome's menu. On iPhone, the installed app may ask for your name again: add your personal code, shown under **Leaderboard**, to get your place back.
 
 ### Learners
 
-- **Places:** the first 5 people to enter a name get a place (`LEARNER_SEATS` changes the number). Everyone else can look around, or enter the password to open an extra place.
-- **24 hours:** a learner who stays away for 24 hours loses their place, and their level and remembered facts are deleted.
+- **Access code:** learners who enter it talk on your Claude account. There is no limit on how many.
+- **Own API key:** anyone else can enter their own Claude API key, and Anthropic bills them. The key stays in their browser. Your Mac passes it on and never saves or logs it.
+- **Demo:** without either, visitors can look around but not talk.
+- **How long things last:** each browser keeps its own conversation until its data is cleared (Safari may clear it after 7 days without a visit, unless the app is on the Home Screen). Level and remembered facts are kept on the Mac and deleted after 90 days without a visit.
 - **Leaderboard:** anyone with the address can see learners' names, skill levels, number of spoken answers and days. Remembered facts and conversations are not shown.
-- **Another device:** enter the same name and the personal code shown under **Leaderboard**.
+- **Another device:** enter the same name and the personal code shown under **Leaderboard**. With an API key, enter the key again there.
+- **Token use:** each reply's token count is saved under `usage` in `work/turns.jsonl`.
 - **Removing someone:** open the leaderboard on the Mac itself and choose **Remove**.
 - **Recorded text:** `work/turns.jsonl` on the Mac keeps what learners say, as text, until you delete it.
 

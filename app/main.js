@@ -1240,8 +1240,8 @@ async function init(){
     brains:boot?.brains||null
   })
   if(learn){
-    learners=createLearners({boot,onJoined:(data,ask)=>{
-      forgetChat()
+    learners=createLearners({boot,onJoined:(data,ask,isNew)=>{
+      if(isNew)forgetChat()
       renderTutorUI(data.tutor)
       if(ask)startLesson(ask)
     }})

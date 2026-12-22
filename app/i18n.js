@@ -17,7 +17,11 @@ const FR={
   'Choose a name of 2 to 20 letters or numbers.':'Choisis un nom de 2 à 20 lettres ou chiffres.',
   'Too many attempts. Try again in 15 minutes.':'Trop d’essais. Réessaie dans 15 minutes.','That code is not right.':'Ce code n’est pas le bon.',
   'That name is already taken. If it is you, enter your personal code.':'Ce nom est déjà pris. Si c’est toi, entre ton code personnel.',
-  'All places are taken for now. Enter the password to open an extra one.':'Toutes les places sont prises pour l’instant. Entre le mot de passe pour en ouvrir une de plus.',
+  'Enter the access code, or use your own API key.':'Entre le code d’accès, ou utilise ta propre clé API.',
+  'That API key does not look right. It starts with sk-ant-.':'Cette clé API n’a pas la bonne forme. Elle commence par sk-ant-.',
+  'Could not check the key with Anthropic. Try again.':'Impossible de vérifier la clé auprès d’Anthropic. Réessaie.',
+  'Anthropic refused this API key.':'Anthropic a refusé cette clé API.','Your API account has no credit left.':'Ton compte API n’a plus de crédit.',
+  'Enter your API key again on this device.':'Entre à nouveau ta clé API sur cet appareil.',
   'Your place is no longer active. Reload the page to join again.':'Ta place n’est plus active. Recharge la page pour t’inscrire à nouveau.',
   // Header
   'Loading':'Chargement','Join Meet':'Rejoindre Meet','Setup':'Configurer','Tutor':'Tuteur','Watch':'Surveiller','Workspace':'Espace','Voice on':'Voix activée','Voice off':'Voix coupée','Chat':'Discussion',

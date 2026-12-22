@@ -1,6 +1,7 @@
 import {createHmac,randomBytes,timingSafeEqual} from 'node:crypto'
 
-// Rules for the hosted address. Anyone may look around; talking to Elliot needs a learner's place (learners.mjs).
+// Rules for the hosted address. Anyone may look around; talking to Elliot needs a name and either
+// the access code or an API key of one's own (learners.mjs).
 const WINDOW_MS=15*60*1000
 const MAX_PER_VISITOR=5
 const MAX_TOTAL=50
@@ -10,6 +11,8 @@ export const MIN_CODE=8
 const GET_ROUTES=new Set(['/','/bootstrap','/events','/voice-ready','/learners'])
 const OPEN_POSTS=new Set(['/learners/join','/state','/webcam/sync'])
 const LEARNER_POSTS=new Set(['/transcribe','/voice','/tutor','/brain/open','/brain/turn','/brain/close','/brain/detach'])
+// These reach Claude, so a learner without the access code must bring their key.
+const KEY_POSTS=new Set(['/brain/open','/brain/turn'])
 const LOOPBACK=/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/
 
 export function normalizeOrigin(value){
@@ -54,6 +57,12 @@ export function createAccess({origin,code,now=Date.now}){
     if(req.method==='POST'&&req.headers.origin!==publicOrigin){send(403,{});return true}
     if(req.method==='POST'&&LEARNER_POSTS.has(pathname)&&!learner){
       send(401,{error:'Your place is no longer active. Reload the page to join again.'});return true
+    }
+    if(req.method==='POST'&&LEARNER_POSTS.has(pathname)){
+      const needsKey=learner.access==='own'&&!learner.apiKey&&KEY_POSTS.has(pathname)
+      if(!learner.access||needsKey){
+        send(401,{needAccess:true,error:needsKey?'Enter your API key again on this device.':'Enter the access code, or use your own API key.'});return true
+      }
     }
     return false
   }

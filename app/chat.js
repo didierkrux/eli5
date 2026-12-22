@@ -1,3 +1,4 @@
+import {ownKey} from './key.js'
 import {review} from './review.js'
 import {page,load,store,earlier,parseTranscript} from './history.js'
 import {getVoice,decodeClip} from './mouth.js'
@@ -52,7 +53,7 @@ function save(){
 function request(path,data,signal){
   return fetch('/brain/'+path,{
     method:'POST',
-    headers:{'Content-Type':'application/json','X-Meebit':'stage'},
+    headers:{'Content-Type':'application/json','X-Meebit':'stage',...(ownKey()?{'X-Elliot-Key':ownKey()}:{})},
     body:JSON.stringify(data),
     signal,
     keepalive:path==='detach'
@@ -67,6 +68,8 @@ export function isReviewing(){return reviewing}
 export function currentStep(){return stepLabel}
 
 export function openSetupDialog(tab=null){
+  // The course never shows the owner's settings; learners have their own window.
+  if(document.body.classList.contains('learn'))return
   if(tab&&['claude','gemini','openai','codex'].includes(tab))selectSetupTab(tab)
   const dlg=$('#setupDialog')
   if(dlg&&!dlg.open)dlg.showModal()
@@ -404,6 +407,7 @@ export async function ask(input,state,progress,onMemory,onProject,onTutor){
       for(const one of parts){
         if(!one)continue
         const event=JSON.parse(one)
+        if(event.needAccess)dispatchEvent(new Event('needaccess'))
         if(event.error)throw Error(event.error)
         if(event.memory)onMemory?.(event.memory)
         if(event.project)onProject?.(event.project)

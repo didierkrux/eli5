@@ -6,6 +6,7 @@ import {delimiter,join} from 'node:path'
 import {homedir} from 'node:os'
 import {valid} from './app/actions.js'
 import {DEFAULT_MEEBIT_ID} from './meebits.mjs'
+import {learnerScope} from './learners.mjs'
 import {actions,replySchema,buildInstructions,liveContext,normalizeReply,extractStreamingLine} from './prompt.mjs'
 import {
   DEFAULT_CONFIG,
@@ -132,6 +133,13 @@ export class ClaudeBrain {
   }
 
   async resolveConfig(){
+    // A learner who brought their own key always talks to Anthropic itself, with that key and nothing of the owner's.
+    const ownKey=learnerScope.getStore()?.apiKey
+    if(ownKey){
+      const chosen=(this.env.ANTHROPIC_MODEL||'').trim()
+      const model=/^claude-(?:fable|opus|sonnet|haiku)-\d/.test(chosen)?chosen:'claude-opus-5-6'
+      return {transport:'api',apiKey:ownKey,ownKey:true,cliBin:null,model,cliModel:'',baseUrl:'https://api.anthropic.com'}
+    }
     const [cfg,cliBin]=await Promise.all([
       loadConfig({secretsPath:this.secretsPath,env:this.env}),
       findClaudeBinary(this.env)
@@ -531,7 +539,7 @@ export class ClaudeBrain {
         const cached=t=>[{type:'text',text:t,cache_control:{type:'ephemeral'}}]
         const past=thread.history||[]
         const messages=[...past.map((m,i)=>i===past.length-1?{...m,content:cached(m.content)}:m),{role:'user',content:userContent}]
-        const effort=String(this.env.ANTHROPIC_EFFORT||'').trim().toLowerCase()
+        const effort=String(this.env.ANTHROPIC_EFFORT||(cfg.ownKey?'low':'')).trim().toLowerCase()
         const takesEffort=/(?:fable|opus|sonnet|haiku)-5|opus-4-[6-8]|sonnet-4-6/.test(cfg.model)
         progress(`${this.label} is thinking…`)
 
@@ -546,7 +554,12 @@ export class ClaudeBrain {
             messages,
             ...(!disableTools&&this.profile.tools.length?{tools:this.profile.tools}:{})
           }
-          const payload=await this.callAnthropic({apiKey:cfg.apiKey,baseUrl:cfg.baseUrl,body,signal,onTextDelta:onStreamText})
+          const payload=await this.callAnthropic({apiKey:cfg.apiKey,baseUrl:cfg.baseUrl,body,signal,onTextDelta:onStreamText}).catch(err=>{
+            if(!cfg.ownKey)throw err
+            if(/credit balance/i.test(err.message))throw new Error('Your API account has no credit left.')
+            if(err.status===401||err.status===403)throw Object.assign(new Error('Anthropic refused this API key.'),{needAccess:true})
+            throw err
+          })
           usage=addUsage(usage,readUsage(payload?.usage))
           const content=Array.isArray(payload?.content)?payload.content:[]
           const toolCalls=content.filter(b=>b.type==='tool_use')

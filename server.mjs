@@ -30,7 +30,7 @@ import {extname,join} from 'node:path'
 import {valid} from './app/actions.js'
 import {normalizeVisual} from './prompt.mjs'
 import {accessFromEnv,createAccess,isRemote} from './access.mjs'
-import {Learners,learnerScope,scopedMemory} from './learners.mjs'
+import {Learners,learnerScope,readKey,scopedMemory} from './learners.mjs'
 
 const ENGINE_ROOT=fileURLToPath(new URL('.',import.meta.url))
 loadEnvFiles(ENGINE_ROOT)
@@ -86,7 +86,6 @@ export async function isPlannerAvailable(){
 }
 
 const memory=scopedMemory(new MemoryStore())
-const seats=Math.max(1,Math.min(50,Math.floor(Number(process.env.LEARNER_SEATS))||5))
 // A learner's progress is theirs: only changes to the owner's own lesson are announced to open pages.
 const announceTutor=tutor=>{if(!learnerScope.getStore())broadcast({type:'tutor',tutor})}
 const hubs=new Set()
@@ -281,7 +280,7 @@ function serve(port,opts={}){
   const profileDefaultBrain=opts.profile?.defaultBrain||null
   const bindHost=typeof opts.host==='string'&&opts.host.trim()?opts.host.trim():'127.0.0.1'
   const lock=opts.access||null
-  const learners=opts.learners||new Learners({seats})
+  const learners=opts.learners||new Learners()
   let boundPort=port
   let host=bindHost+':'+boundPort, origin='http://'+host
   const extraOrigins=Array.isArray(opts.allowedOrigins)&&opts.allowedOrigins.length?opts.allowedOrigins:null
@@ -342,7 +341,7 @@ function serve(port,opts={}){
         if(pathname==='/learners')return send(200,await learners.board({me:learner,owner:!isRemote(req)}))
         if(pathname==='/bootstrap'){
           const snap=await activeMemory.snapshot()
-          const place={learner:learner&&{name:learner.name,code:learner.code},lapsed:!learner&&learners.hadCookie(req),board:await learners.board({me:learner,owner:!isRemote(req)})}
+          const place={learner:learner&&{name:learner.name,code:learner.code,access:isRemote(req)?learner.access:'code'},trusted:!isRemote(req),lapsed:!learner&&learners.hadCookie(req),board:await learners.board({me:learner,owner:!isRemote(req)})}
           if(learner)res.setHeader('Set-Cookie',learners.cookie(learner,isRemote(req)))
           if(remote){
             const [voices,brains,character,serverStt]=await Promise.all([
@@ -505,15 +504,16 @@ function serve(port,opts={}){
       }
       if(pathname==='/learners/join'){
         const away=isRemote(req)
-        const result=learner?{status:200,learner}:await learners.join({
-          name:data.name,code:data.code,trusted:!away,
+        const how={
+          code:data.code,apiKey:data.apiKey,trusted:!away,
           checkCode:match=>away&&lock?lock.attempt(req,match):match()?'ok':'wrong',
-          unlocksExtra:given=>!!lock?.isPassword(given)
-        })
+          isPassword:given=>!!lock?.isPassword(given)
+        }
+        const result=learner?await learners.unlock(learner,how):await learners.join({...how,name:data.name})
         if(!result.learner)return send(result.status,{error:result.error,needCode:!!result.needCode})
         const me=result.learner
         res.setHeader('Set-Cookie',learners.cookie(me,away))
-        return send(200,{learner:{name:me.name,code:me.code},tutor:(await me.memory.snapshot()).tutor,board:await learners.board({me,owner:!away})})
+        return send(200,{learner:{name:me.name,code:me.code,access:away?me.access:'code'},tutor:(await me.memory.snapshot()).tutor,board:await learners.board({me,owner:!away})})
       }
       // Learners never share a conversation, whatever page id their browser sends.
       if(learner&&pathname.startsWith('/brain/')&&typeof data.page==='string')data.page=learner.id+':'+data.page
@@ -707,6 +707,8 @@ function serve(port,opts={}){
     const pathname=String(req.url).split('?')[0]
     const visit=pathname==='/bootstrap'||pathname==='/voice'||pathname==='/transcribe'||pathname.startsWith('/brain/')
     const learner=await learners.fromRequest(req,{visit}).catch(()=>null)
+    // Held for this request only: never saved, never logged.
+    if(learner?.access==='own')learner.apiKey=readKey(req)
     learnerScope.run(learner,()=>handle(req,res,learner))
   })
   if(optional)server.on('error',error=>{
@@ -730,7 +732,7 @@ export function createServer({port:customPort=port,optional=false,appDir=null,st
   if(access)access=createAccess(access)
   if(appDir||stateDir||profile||hooks||routes||speech||host!=='127.0.0.1'||allowedOrigins||access||learnerOptions){
     const mem=scopedMemory(new MemoryStore(stateDir?join(stateDir,'memory.json'):undefined))
-    const learners=new Learners({seats,...(stateDir?{dir:stateDir}:{}),...learnerOptions})
+    const learners=new Learners({...(stateDir?{dir:stateDir}:{}),...learnerOptions})
     let customBridge
     customBridge=createBridge({
       memory:mem,
