@@ -1,5 +1,7 @@
 # Elliot
 
+![Elliot, an elephant Meebit who teaches English to French speakers](app/icons/social-card.png)
+
 **Elliot** is a voice-only English teacher for French speakers, played by an elephant Meebit. Tap an exercise, hold the button to speak, release to send. He explains in French, reads English phrases in an English voice, corrects your sentences and shows words and grammar on a board. It works on a phone and installs as an app: see [English Lessons on Your Phone](#english-lessons-on-your-phone).
 
 It is built on MeebCo's open-source [Walter](https://github.com/MeebCo/walter-public), an interactive 3D Meebit interface. Add `?full=1` to the address for all of Walter's tools, which the rest of this README describes.
@@ -38,7 +40,7 @@ Six compressed 3D models (~3.2 MB total) ship directly in `assets/`: four MeebCo
 | **Meebit #11752** | Holder's own | Male Human + MeebMouth | `assets/11752.glb` |
 | **Meebit #19522** | Elliot | Elephant, animated trunk (no MeebMouth poses) | `assets/19522.glb` |
 
-Elliot is Meebit #19522 (`assets/19522.glb`). Set `MEEBIT_ID=19522` in `.env.local` to start with him. The models of #19522 and #11752 belong to their holder and are not covered by the MIT License.
+Elliot is Meebit #19522 (`assets/19522.glb`). Set `MEEBIT_ID=19522` in `.env.local` to start with him. The models of #19522 and #11752, and the pictures of Elliot in `app/icons/`, belong to their holder and are not covered by the MIT License.
 
 Switch between them live from the character picker in the top bar.
 
@@ -199,6 +201,7 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
 - A device stays unlocked for 30 days. Changing `ACCESS_CODE` and restarting locks every device again. Five wrong codes block a visitor for 15 minutes.
 - The public address only serves the lesson. Commands, projects, memories, wallet, Meet and settings answer only on the Mac, and the AI runs without tools.
 - Without both settings, only the Mac itself can open the app.
+- Shared links show Elliot's picture and description (`app/icons/social-card.png`). Use `app/icons/avatar.png` as the profile picture on social accounts.
 - Keep this for your own use. To let other people in, use an Anthropic API key instead of your Claude subscription ([terms](https://code.claude.com/docs/en/legal-and-compliance)).
 
 ---

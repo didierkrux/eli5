@@ -29,9 +29,17 @@ export function remoteAllowed(method,pathname){
   return GET_ROUTES.has(pathname)||/\.(?:html|js|mjs|css|json|glb|wasm|onnx|png|webmanifest)$/.test(pathname)
 }
 
-const page=error=>`<!doctype html><html lang="fr"><head><meta charset="utf-8">
+// Social sites have no code, so this page is the one they read for link previews.
+const TITLE='Elliot · Cours d’anglais'
+const ABOUT='Apprends l’anglais en parlant avec Elliot, un professeur éléphant : conversations, jeux de rôle, vocabulaire et grammaire, expliqués en français.'
+const page=(origin,error)=>`<!doctype html><html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f7f7fa">
-<title>Elliot · Cours d’anglais</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<title>${TITLE}</title><meta name="description" content="${ABOUT}"><link rel="canonical" href="${origin}/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Elliot"><meta property="og:locale" content="fr_FR"><meta property="og:url" content="${origin}/">
+<meta property="og:title" content="${TITLE}"><meta property="og:description" content="${ABOUT}">
+<meta property="og:image" content="${origin}/icons/social-card.png"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Elliot, l’éléphant Meebit qui apprend l’anglais aux francophones">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${TITLE}"><meta name="twitter:description" content="${ABOUT}"><meta name="twitter:image" content="${origin}/icons/social-card.png">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <style>*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#f7f7fa;color:#252420;font:17px/1.4 system-ui,sans-serif}
 form{width:min(100%,320px);display:grid;gap:14px;text-align:center}img{width:72px;height:72px;border-radius:18px;margin:auto}h1{font-size:24px;margin:4px 0}
 input,button{width:100%;min-height:56px;border-radius:16px;font:inherit}input{border:2px solid #d5d6df;background:#fff;text-align:center;color:inherit}input:focus{outline:0;border-color:#5e6bff}
@@ -64,7 +72,7 @@ export function createAccess({origin,code,now=Date.now}){
 
   function html(res,status,error=''){
     res.writeHead(status,{'Content-Type':'text/html; charset=utf-8'})
-    res.end(page(error))
+    res.end(page(publicOrigin,error))
   }
 
   async function unlock(req,res){
@@ -91,6 +99,10 @@ export function createAccess({origin,code,now=Date.now}){
   // Returns true when the request was answered here and must go no further.
   async function guard(req,res,pathname,send){
     if(req.method==='GET'&&PUBLIC_FILES.test(pathname))return false
+    // Some preview robots give up when this file is refused.
+    if(req.method==='GET'&&pathname==='/robots.txt'){
+      res.writeHead(200,{'Content-Type':'text/plain; charset=utf-8'});res.end('User-agent: *\nAllow: /\n');return true
+    }
     if(req.method==='POST'&&pathname==='/unlock'){
       if(req.headers.origin!==publicOrigin)send(403,{})
       else await unlock(req,res)

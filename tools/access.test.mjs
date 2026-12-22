@@ -33,6 +33,14 @@ test('the hosted address is locked until the code is entered, and the Mac is not
   assert.equal((await call('POST','/brain/open',{body:'{}'})).status,401)
   assert.equal((await call('GET','/manifest.webmanifest')).headers['content-type'],'application/manifest+json')
   assert.equal((await call('GET','/icons/icon-512.png')).status,200)
+  // Link previews: what a social site reads without the code.
+  assert.match(home.text,/property="og:title"/)
+  const card=home.text.match(/property="og:image" content="([^"]+)"/)[1]
+  assert.equal(card,origin+'/icons/social-card.png')
+  const image=await call('GET',new URL(card).pathname)
+  assert.equal(image.status,200)
+  assert.equal(image.headers['content-type'],'image/png')
+  assert.match((await call('GET','/robots.txt')).text,/^User-agent: \*\nAllow: \/\n$/)
   assert.match((await call('GET','/',{remote:false})).text,/micButton/)
   // A tunnel that rewrites the host to loopback must not count as the Mac.
   assert.equal((await call('GET','/bootstrap',{remote:false,headers:{'x-forwarded-for':'1.1.1.1'}})).status,401)
