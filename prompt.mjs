@@ -61,28 +61,44 @@ export const replySchema={
   }
 }
 
-export function buildInstructions({character,brainLabel,memories=[],watchers=[],project=null,projects=[],tutor=null,directive=null}){
+const skillMap=tutor=>tutor?.skills?.length
+  ? tutor.skills.map(s=>`  - ${s.name}: ${s.level}/5${s.focus?' (current focus)':''}`).join('\n')
+  : '  (none yet — run a 3-5 question diagnostic first)'
+const memoryText=memories=>memories.length
+  ? '\nPersistent memories the user taught you (respect these across sessions):\n'+memories.map(m=>'- '+m.text).join('\n')
+  : ''
+const watchText=watchers=>watchers.length
+  ? '\nActive background watchers in this workspace:\n'+watchers.map(w=>`- [${w.status}] (${w.project||'workspace'}) ${w.name}: \`${w.command}\`${w.lastError?' — latest failure: '+w.lastError.slice(0,220):''}`).join('\n')
+  : ''
+const projectText=(project,projects)=>project
+  ? `\nActive workspace project: ${project.name} (${project.path})${project.branch?` · git branch: ${project.branch} (${project.dirtyCount} uncommitted changes)`:''}${project.lastCommit?` · latest commit: ${project.lastCommit}`:''}`
+    +(projects.length>1?`\nAvailable workspace projects you can request to switch to when asked (set switchProject to the exact name): ${projects.map(p=>p.name).join(', ')}`:'')
+  : ''
+
+// What changes from turn to turn or learner to learner. It travels with the message, so that the
+// instructions from buildInstructions({stable:true}) stay identical and Claude can reuse them from its cache.
+export function liveContext({memories=[],watchers=[],project=null,projects=[],tutor=null,note='',workspace=true}={}){
+  return [
+    workspace?projectText(project,projects):'',
+    tutor?.active?`\nCurrent topic: ${tutor.topic||'(ask the user what topic they want to master)'}\nCurrent skill map (0 unaware .. 5 can teach/edge cases):\n${skillMap(tutor)}`:'',
+    memoryText(memories),
+    workspace?watchText(watchers):'',
+    note?`\n${note}`:''
+  ].join('').trim()
+}
+
+export function buildInstructions({character,brainLabel,memories=[],watchers=[],project=null,projects=[],tutor=null,directive=null,stable=false}){
   const charId=character?.id||DEFAULT_MEEBIT_ID
   const charName=character?.name||`Meebit #${charId}`
   const charAppearance=character?.appearance||'a human Meebit'
-  const memoryBlock=memories.length
-    ? '\nPersistent memories the user taught you (respect these across sessions):\n'+memories.map(m=>'- '+m.text).join('\n')
-    : ''
-  const watchBlock=watchers.length
-    ? '\nActive background watchers in this workspace:\n'+watchers.map(w=>`- [${w.status}] (${w.project||'workspace'}) ${w.name}: \`${w.command}\`${w.lastError?' — latest failure: '+w.lastError.slice(0,220):''}`).join('\n')
-    : ''
-  const projectBlock=project
-    ? `\nActive workspace project: ${project.name} (${project.path})${project.branch?` · git branch: ${project.branch} (${project.dirtyCount} uncommitted changes)`:''}${project.lastCommit?` · latest commit: ${project.lastCommit}`:''}`
-      +(projects.length>1?`\nAvailable workspace projects you can request to switch to when asked (set switchProject to the exact name): ${projects.map(p=>p.name).join(', ')}`:'')
-    : ''
+  const memoryBlock=stable?'':memoryText(memories)
+  const watchBlock=stable?'':watchText(watchers)
+  const projectBlock=stable?'':projectText(project,projects)
   const directiveBlock=directive?`\nSession directive: ${directive}`:''
 
-  const tutorSkills=tutor?.skills?.length
-    ? tutor.skills.map(s=>`  - ${s.name}: ${s.level}/5${s.focus?' (current focus)':''}`).join('\n')
-    : '  (none yet — run a 3-5 question diagnostic first)'
   const tutorBlock=`
 Socratic Tutor mode (${tutor?.active?'ACTIVE NOW':'available on request via "teach me / quiz me / drill me / help me master"'}):
-${tutor?.active?`Current topic: ${tutor.topic||'(ask the user what topic they want to master)'}\nCurrent skill map (0 unaware .. 5 can teach/edge cases):\n${tutorSkills}`:''}
+${!tutor?.active?'':stable?'The current topic and skill map come with each message.':`Current topic: ${tutor.topic||'(ask the user what topic they want to master)'}\nCurrent skill map (0 unaware .. 5 can teach/edge cases):\n${skillMap(tutor)}`}
 When Socratic Tutor mode is active (or triggered by "teach me / quiz me / drill me / help me master"):
 - Teach using the maieutic (Socratic) method: guide by asking ONE probing question at a time, not lecturing. End your spoken line immediately after the question and wait for the answer—do not give away hints or answers.
 - At session start: break the topic into 4-8 concrete subskills, tell the user you'll ask 3-5 diagnostic questions one at a time to place their level, and run the diagnostic before teaching.

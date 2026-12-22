@@ -1052,3 +1052,62 @@ test('the natural voice reads quoted phrases as English and the rest as French',
   assert.deepEqual(speechParts('“Good evening!” … “Welcome!”'),[{lang:'en',text:'Good evening!'},{lang:'en',text:'Welcome!'}])
   assert.deepEqual(speechParts('…'),[])
 })
+
+test('Claude lessons keep instructions identical, send only spoken words back, and stay out of the owner\'s setup',async()=>{
+  const dir=await mkdtemp(join(tmpdir(),'meeb-tokens-'))
+  const log=join(dir,'calls.jsonl'), bin=join(dir,'claude')
+  const reply={line:'Répète : “I agree.”',answer:'',sources:[],moves:['speak'],onBell:false,delivery:'moving',mood:'happy',remember:'',switchProject:'',tutorUpdate:{active:true,topic:'Anglais',skills:[]},visual:{kind:'table',title:'Accord',labels:[],values:[],unit:'',headers:['Anglais'],rows:[['I agree']]}}
+  await writeFile(bin,`#!${process.execPath}
+let input='';process.stdin.on('data',c=>input+=c).on('end',()=>{
+  const args=process.argv.slice(2)
+  if(args.includes('--safe-mode')&&process.env.OLD_CLI){console.error("error: unknown option '--safe-mode'");process.exit(1)}
+  require('fs').appendFileSync(${JSON.stringify(log)},JSON.stringify({args,input})+'\\n')
+  console.log(JSON.stringify({type:'result',result:${JSON.stringify(JSON.stringify(reply))},total_cost_usd:0.01,usage:{input_tokens:2,cache_creation_input_tokens:30,cache_read_input_tokens:400,output_tokens:50}}))
+})`)
+  await chmod(bin,0o755)
+  const learners=[{level:1,fact:'Works in a hotel'},{level:4,fact:'Loves football'}]
+  let who=0
+  const getContext=async()=>({character:{id:19522,name:'Elliot',appearance:'an elephant'},memories:[{text:learners[who].fact}],watchers:[],project:{name:'app',path:dir,branch:'main',dirtyCount:who},projects:[],tutor:{active:true,topic:'Anglais',skills:[{name:'Grammaire',level:learners[who].level}]}})
+  const ask=(brain,thread,text)=>brain.ask(thread,text,{disableTools:true,lesson:true,directive:'TEACHING RULES',liveNote:`Learner ${who}`},()=>{},AbortSignal.timeout(20000))
+  const env={...process.env,CLAUDE_BIN:bin,CLAUDE_TRANSPORT:'cli',ANTHROPIC_API_KEY:''}
+  try{
+    const brain=new ClaudeBrain({getContext,env,secretsPath:join(dir,'none.json')})
+    const first=await brain.start()
+    const out=await ask(brain,first,'I am agree')
+    assert.deepEqual(out._meta.usage,{input:2,cacheWrite:30,cacheRead:400,output:50,costUsd:0.01})
+    await ask(brain,first,'I agree')
+    who=1
+    await ask(brain,await brain.start(),'Hello')
+    const calls=(await readFile(log,'utf8')).trim().split('\n').map(l=>JSON.parse(l))
+    const system=c=>c.args[c.args.indexOf('--system-prompt')+1]
+    assert.equal(system(calls[0]),system(calls[1]))
+    assert.equal(system(calls[0]),system(calls[2]))
+    assert.match(system(calls[0]),/TEACHING RULES/)
+    assert.doesNotMatch(system(calls[0]),/hotel|football|Learner 0|meeb-tokens/)
+    assert.match(calls[0].input,/Grammaire: 1\/5[\s\S]*Works in a hotel[\s\S]*Learner 0/)
+    assert.doesNotMatch(calls[0].input,/meeb-tokens|TEACHING RULES/)
+    assert.match(calls[2].input,/Grammaire: 4\/5[\s\S]*football/)
+    assert.ok(calls.every(c=>c.args.includes('--safe-mode')))
+    const past=calls[1].input.split('Current topic')[0]
+    assert.match(past,/User: I am agree\nElliot: Répète : “I agree\.”\n\[Board: Accord — Anglais \/ I agree\]/)
+    assert.doesNotMatch(past,/moves|Current scene|tutorUpdate/)
+
+    // A Claude Code too old for safe mode still answers.
+    const old=new ClaudeBrain({getContext,env:{...env,OLD_CLI:'1'},secretsPath:join(dir,'none.json')})
+    assert.equal((await ask(old,await old.start(),'Hello')).line,reply.line)
+
+    // The Messages API marks the instructions and the past conversation as reusable.
+    const bodies=[]
+    const api=new ClaudeBrain({getContext,env:{ANTHROPIC_API_KEY:'k',ANTHROPIC_MODEL:'claude-opus-5-6',ANTHROPIC_EFFORT:'low',CLAUDE_TRANSPORT:'api'},secretsPath:join(dir,'none.json'),
+      fetchImpl:async(url,init)=>{bodies.push(JSON.parse(init.body));return Response.json({content:[{type:'text',text:JSON.stringify(reply)}],usage:{input_tokens:5,cache_read_input_tokens:9,output_tokens:7}})}})
+    const thread=await api.start()
+    await ask(api,thread,'One')
+    const second=await ask(api,thread,'Two')
+    assert.equal(second._meta.usage.cacheRead,9)
+    assert.deepEqual(bodies[0].system,bodies[1].system)
+    assert.ok(bodies[1].system[0].cache_control&&bodies[1].messages[1].content[0].cache_control)
+    assert.equal(bodies[1].messages[0].content,'One')
+    assert.equal(bodies[1].temperature,undefined)
+    assert.deepEqual(bodies[1].output_config,{effort:'low'})
+  }finally{await rm(dir,{recursive:true,force:true})}
+})
