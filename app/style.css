@@ -388,9 +388,9 @@ body:not(.learn) #helpMe{display:none}
 :is(#joinDialog,#boardDialog,#newsDialog) h2{margin:0;font-size:24px;letter-spacing:-.02em}
 :is(#joinDialog,#boardDialog,#newsDialog) p{margin:0;font-size:15px;line-height:1.45;color:var(--muted)}
 :is(#joinDialog,#boardDialog,#newsDialog) button:not(.tiny){min-height:50px;font-size:17px;width:100%}
-#joinDialog form{display:grid;gap:14px}
+#joinDialog form{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 #joinDialog label{display:grid;gap:6px;font-size:15px;font-weight:600}
-#joinDialog input{min-height:50px;padding:8px 14px;font-size:17px;font-weight:400;border:1.5px solid var(--border-strong);border-radius:12px;background:#fff}
+#joinDialog input{width:100%;min-width:0;min-height:50px;padding:8px 14px;font-size:17px;font-weight:400;border:1.5px solid var(--border-strong);border-radius:12px;background:#fff}
 #joinDialog input:focus{outline:3px solid #5e6bff55;border-color:var(--meeb-blurple)}
 #joinDialog .joinKey{display:grid;gap:8px}
 #joinDialog [hidden]{display:none}
@@ -660,7 +660,9 @@ body[data-webcam="true"] canvas {
 }
 #boardDialog .boardAccess{color:var(--text);font-weight:600}
 #boardDialog>:is(p,button){margin-top:14px}
-#newsBtn{justify-self:center;min-height:44px;padding:4px 12px;border:0;background:none;box-shadow:none;color:var(--muted);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+#homeFoot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;column-gap:4px;margin:0}
+#homeFoot a{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;color:var(--muted);font-size:14px;font-weight:500;text-underline-offset:3px}
+#newsBtn{min-height:44px;padding:4px 12px;border:0;background:none;box-shadow:none;color:var(--muted);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
 #updateBtn{min-height:48px;font-size:16px;font-weight:600;color:var(--meeb-blurple);border-color:var(--meeb-blurple)}
 #newsDialog h3{margin:18px 0 4px;font-size:17px}
 #newsDialog h3 small{font-weight:400;color:var(--muted)}
@@ -669,3 +671,4 @@ body[data-webcam="true"] canvas {
 .langs{display:flex;justify-content:center;gap:8px}
 .langs button{min-height:44px;padding:4px 16px;border-radius:999px;font-size:15px;font-weight:500}
 .langs button[aria-pressed=true]{border-color:var(--meeb-blurple);color:var(--meeb-blurple);font-weight:700}
+#joinDialog .langs button{min-width:0;padding-inline:8px}

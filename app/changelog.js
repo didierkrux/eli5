@@ -1,5 +1,9 @@
 // What learners see under “What's new”, newest first. The first version must match package.json.
 export const CHANGELOG=[
+  {version:'1.6.6',date:'2026-12-22',
+    en:['A link to meebits.studio, at the bottom of the home screen.'],
+    fr:['Un lien vers meebits.studio, en bas de l’accueil.'],
+    es:['Un enlace a meebits.studio, al final de la pantalla de inicio.']},
   {version:'1.6.5',date:'2026-12-22',
     en:['The first time, Elliot waits until you have allowed the microphone, and the app no longer gets stuck afterwards.'],
     fr:['La première fois, Elliot attend que tu autorises le micro, et l’appli ne reste plus bloquée ensuite.'],

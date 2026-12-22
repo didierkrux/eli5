@@ -27,7 +27,7 @@ export function initNews(){
   dialog.setAttribute('aria-labelledby','newsTitle')
   document.body.append(dialog)
   open.onclick=()=>{dialog.showModal();dialog.scrollTop=0}
-  open.before(languagePicker())
+  open.parentElement.before(languagePicker())
   shut.onclick=()=>dialog.close()
   update.onclick=()=>location.reload()
   const check=async()=>{
