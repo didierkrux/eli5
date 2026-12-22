@@ -7,6 +7,8 @@ import {promisify} from 'node:util'
 import {createInterface} from 'node:readline'
 import {randomUUID} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
+import * as fr from './languages/fr.mjs'
+import * as es from './languages/es.mjs'
 
 const run=promisify(execFile)
 const speakBin=fileURLToPath(new URL('./work/speak',import.meta.url))
@@ -22,13 +24,15 @@ export function isServerTtsAvailable(){
   return process.platform==='darwin'&&(isExecutableSync(speakBin)||isExecutableSync('/usr/bin/say'))
 }
 
-// "Français" always means the most natural French voice installed: Elliot's own (voice/install.sh), then Apple's Premium, then Enhanced, then standard.
-export const FRENCH_AUTO='Français'
-let frenchVoices=[]
-export async function isFrenchVoice(name){
-  if(name===FRENCH_AUTO)return true
+// "Français" and "Español" always mean the most natural voice installed for that language: Elliot's own (voice/install.sh), then Apple's Premium, then Enhanced, then standard.
+const LANGUAGES=[fr,es]
+let nativeVoices={fr:[],es:[]}
+// The language Elliot explains in, which the chosen voice decides. Null for an English voice.
+export async function voiceLanguage(name){
+  const auto=LANGUAGES.find(l=>l.voice===name)
+  if(auto)return auto
   await listVoices()
-  return frenchVoices.includes(name)
+  return LANGUAGES.find(l=>nativeVoices[l.code].includes(name))||null
 }
 
 let cachedVoices=null, cachedAt=0
@@ -42,20 +46,20 @@ export async function listVoices(){
   }
   try{
     const {stdout}=await run('/usr/bin/say',['-v','?'],{timeout:5000})
-    const available=new Set(), french=[]
+    const available=new Set(), found={fr:[],es:[]}
     for(const line of stdout.split('\n')){
       const m=line.match(/^(.+?)\s+en[_-][A-Z]{2}\b/)
       if(m)available.add(m[1].trim())
-      // Leave out the old synthetic (Eloquence) voices. macOS adds "(French (France))" to a name when it has several versions.
-      const f=line.match(/^(.+?)\s+(fr[_-][A-Z]{2})\b/)
-      const name=f?.[1].replace(/\s*\((?:French|français)\b.*$/i,'').trim()
-      if(name&&!/^(?:Eddy|Flo|Grandma|Grandpa|Jacques|Reed|Rocko|Sandy|Shelley)\b/.test(name)&&!french.some(v=>v.name===name))french.push({name,region:f[2]})
+      // Leave out the old synthetic (Eloquence) voices. macOS adds "(French (France))" or "(Spanish (Spain))" to a name when it has several versions.
+      const f=line.match(/^(.+?)\s+((fr|es)[_-][A-Z]{2})\b/)
+      const name=f?.[1].replace(/\s*\((?:French|français|Spanish|español)\b.*$/i,'').trim()
+      if(name&&!/^(?:Eddy|Flo|Grandma|Grandpa|Jacques|Reed|Rocko|Sandy|Shelley)\b/.test(name)&&!found[f[3]].some(v=>v.name===name))found[f[3]].push({name,region:f[2]})
     }
     const list=preferredVoices.filter(v=>available.has(v))
     if(!list.includes('Daniel'))list.unshift('Daniel')
-    const score=v=>(/premium/i.test(v.name)?4:/enhanced|optimis/i.test(v.name)?2:0)+(v.region.endsWith('FR')?1:0)
-    frenchVoices=french.sort((a,b)=>score(b)-score(a)).map(v=>v.name)
-    cachedVoices=frenchVoices.length?[...list,FRENCH_AUTO,...frenchVoices]:list
+    const score=(v,l)=>(/premium/i.test(v.name)?4:/enhanced|optimis|mejorad/i.test(v.name)?2:0)+(v.region.endsWith(l.region)?1:0)
+    nativeVoices=Object.fromEntries(LANGUAGES.map(l=>[l.code,found[l.code].sort((a,b)=>score(b,l)-score(a,l)).map(v=>v.name)]))
+    cachedVoices=[...list,...LANGUAGES.flatMap(l=>nativeVoices[l.code].length?[l.voice,...nativeVoices[l.code]]:[])]
   }catch{
     cachedVoices=['Daniel']
   }
@@ -81,18 +85,16 @@ export function pcm16ToWav(pcmBuffer,sampleRate=22050,channels=1){
   return Buffer.concat([header,pcmBuffer])
 }
 
-// Elliot's natural voice: one neural voice for French and English, run on this computer (voice/install.sh).
+// Elliot's natural voice: one neural voice for every language he speaks, run on this computer (voice/install.sh).
 const naturalDir=resolvePath(process.env.ELLIOT_VOICE_DIR||fileURLToPath(new URL('./work/voice',import.meta.url)))
 const naturalPython=join(naturalDir,'venv/bin/python')
 const naturalWorker=fileURLToPath(new URL('./voice/worker.py',import.meta.url))
 export const isNaturalVoiceAvailable=()=>isExecutableSync(naturalPython)&&process.env.ELLIOT_VOICE!=='off'
 
-// “Quoted” phrases in a French line are English.
-// Read by French rules, “Elliot” loses its “t” and “burger” ends in “é”. The French voice gets a spelling that sounds right; the text on screen never changes.
-const FRENCH_SOUNDS=[[/\bElliot\b/g,'Eliotte'],[/burger(?=s?\b)/gi,'beurgueur'],[/\bmanager(?=s?\b)/gi,'manageur'],[/\bleader(?=s?\b)/gi,'lideur'],[/\bstarter(?=s?\b)/gi,'starteur'],[/\bwaiter(?=s?\b)/gi,'ouéteur']]
-const soundFrench=text=>FRENCH_SOUNDS.reduce((t,[word,sound])=>t.replace(word,sound),text)
-export function speechParts(line){
-  return line.split(/(“[^”]+”)/).filter(p=>/[\p{L}\p{N}]/u.test(p)).map(p=>p.startsWith('“')?{lang:'en',text:p.slice(1,-1).trim()}:{lang:'fr',text:soundFrench(p.replace(/^[\s.,;:!?…]+/,'').trim())})
+// “Quoted” phrases in a French or Spanish line are English.
+export function speechParts(line,language=fr){
+  const sound=text=>language.sounds.reduce((t,[word,heard])=>t.replace(word,heard),text)
+  return line.split(/(“[^”]+”)/).filter(p=>/[\p{L}\p{N}]/u.test(p)).map(p=>p.startsWith('“')?{lang:'en',text:p.slice(1,-1).trim()}:{lang:language.code,text:sound(p.replace(/^[\s.,;:!?…]+/,'').trim())})
 }
 
 class NaturalSpeaker {
@@ -420,7 +422,7 @@ function wavPcm(wav){
   return {rate,pcm:Buffer.alloc(0)}
 }
 
-// In a French line, phrases in “curly quotes” are English: read them with an English voice and join the clips.
+// In a French or Spanish line, phrases in “curly quotes” are English: read them with an English voice and join the clips.
 async function bilingualVoice(line,speaker,options){
   const parts=line.split(/(“[^”]+”)/).filter(p=>/[\p{L}\p{N}]/u.test(p))
   const clips=[]
@@ -441,16 +443,17 @@ export async function voice(line,speaker='Daniel',{lipSync='fast'}={}){
   const cleanLine=String(line||'').replace(/[\[\]\x00-\x1f]/g,' ').trim()
   // Some models write straight quotes instead of curly ones.
   const quoted=cleanLine.replace(/"([^"]+)"/g,'“$1”')
-  if(speaker===FRENCH_AUTO){
+  const auto=LANGUAGES.find(l=>l.voice===speaker)
+  if(auto){
     try{
-      const spoken=await naturalSpeaker.speak(speechParts(quoted))
+      const spoken=await naturalSpeaker.speak(speechParts(quoted,auto))
       if(spoken?.pcm.length){
         const wav=pcm16ToWav(spoken.pcm,spoken.sampleRate,1), mouthCues=fastMouthCues(wav)
         return {audio:wav.toString('base64'),mouthCues,cues:mouthCues,voice:speaker}
       }
     }catch{}
   }
-  if(/“[^”]*\p{L}[^”]*”/u.test(quoted)&&isServerTtsAvailable()&&await isFrenchVoice(speaker)){
+  if(/“[^”]*\p{L}[^”]*”/u.test(quoted)&&isServerTtsAvailable()&&await voiceLanguage(speaker)){
     try{return await bilingualVoice(quoted,speaker,{lipSync})}catch{}
   }
   if(!isServerTtsAvailable()){
@@ -458,7 +461,7 @@ export async function voice(line,speaker='Daniel',{lipSync='fast'}={}){
     return {fallback:'browser',line:cleanLine,cues,mouthCues:cues}
   }
   const voices=await listVoices()
-  const chosen=speaker===FRENCH_AUTO?(frenchVoices[0]||'Daniel'):voices.includes(speaker)?speaker:'Daniel'
+  const chosen=auto?(nativeVoices[auto.code][0]||'Daniel'):voices.includes(speaker)?speaker:'Daniel'
   const rhubarbBin=typeof process.env.RHUBARB_BIN==='string'?process.env.RHUBARB_BIN.trim():''
 
   // Fast path: persistent warm Swift AVSpeechSynthesizer (~35ms)

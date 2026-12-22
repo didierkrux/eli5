@@ -1,4 +1,4 @@
-import {t,lang} from './i18n.js'
+import {t,lang,pack,LANGUAGES} from './i18n.js'
 import {microphone} from './listen.js'
 import {initChat,ask,activeBrain,brainLabel,cancel,connection,muted,message,isReviewing,currentStep,updateBrainStatus,resetBrainSessions,setSpeakerName,forgetChat} from './chat.js'
 import {createLearners} from './learners.js'
@@ -93,12 +93,13 @@ function inEnglishLesson(){
 }
 
 // Automatic by default. The learner can still force one language.
-const DEFAULT_MIC_LANG=lang==='fr'?'auto':'en'
+const DEFAULT_MIC_LANG=lang==='en'?'en':'auto'
+const NATIVE=LANGUAGES.some(([code])=>code===lang)?lang:'fr'
 let micLang=DEFAULT_MIC_LANG
 function setMicLang(next){
   micLang=next
   mic?.setSpeechLang?.(next)
-  if($('#micLang'))$('#micLang').textContent={auto:'Mic: automatic',fr:'Mic: French',en:'Mic: English'}[next]
+  if($('#micLang'))$('#micLang').textContent={auto:'Mic: automatic',fr:'Mic: French',es:'Mic: Spanish',en:'Mic: English'}[next]
 }
 
 function renderTutorUI(nextTutor){
@@ -256,7 +257,7 @@ async function switchBody(id,closeModal=false){
   }
 }
 
-// What the character says, under the stage. English phrases stand out from the French explanation.
+// What the character says, under the stage. English phrases stand out from the explanation.
 let captionStart=0,captionSeconds=0
 function showCaption(){
   const text=document.createElement('span')
@@ -415,22 +416,10 @@ function showVisualCard(visual){
 }
 
 // The whole course is chosen by tapping. Everything after that is spoken.
-const talkAbout=x=>`Faisons une conversation simple en anglais sur ce thème : ${x}. Pose-moi une seule question à la fois, adaptée à mon niveau.`
-const rolePlay=x=>`Faisons un jeu de rôle en anglais : ${x}. Plante le décor en une phrase, puis joue ton personnage et parle-moi.`
-const words=x=>`Apprends-moi cinq mots ou expressions utiles en anglais sur ce thème : ${x}. Montre-les au tableau avec un exemple, puis fais-moi pratiquer à l’oral.`
-const grammar=x=>`Travaillons ce point de grammaire anglaise : ${x}. Montre-le au tableau simplement, puis fais-moi pratiquer à l’oral.`
-const LESSONS=[
-  {label:'Continue',ask:'Continuons mon cours d’anglais là où on s’était arrêtés.'},
-  {label:'Conversation',items:[['My day',talkAbout('ma journée')],['Hobbies',talkAbout('mes loisirs')],['Travel',talkAbout('les voyages')],['Work',talkAbout('mon travail')]]},
-  {label:'Role play',items:[['Restaurant',rolePlay('je commande au restaurant')],['Hotel',rolePlay('j’arrive à l’hôtel')],['Airport',rolePlay('je suis à l’aéroport')],['Job interview',rolePlay('je passe un entretien d’embauche')]]},
-  {label:'Vocabulary',items:[['Everyday life',words('la vie quotidienne')],['Food',words('la nourriture')],['Travel',words('les voyages')],['Work',words('le travail')]]},
-  {label:'Grammar',items:[['Present',grammar('le présent simple et le présent continu')],['Past',grammar('le prétérit et le present perfect')],['Future',grammar('will et going to')],['Questions',grammar('poser des questions')]]},
-  {label:'Quick test',ask:'Fais-moi un petit test d’anglais à l’oral de cinq questions, une à la fois, puis donne-moi mon résultat et ce que je dois travailler.'}
-]
 let lessonGroup=null
 function renderChoices(){
   $('#learnTitle').textContent=lessonGroup?lessonGroup.label:'What would you like to practise?'
-  $('#choices').replaceChildren(...(lessonGroup?lessonGroup.items.map(([label,ask])=>({label,ask})):LESSONS).map((item,i)=>{
+  $('#choices').replaceChildren(...(lessonGroup?lessonGroup.items.map(([label,ask])=>({label,ask})):pack.LESSONS).map((item,i)=>{
     const b=document.createElement('button')
     b.type='button';b.textContent=item.label
     if(!lessonGroup&&i===0)b.className='main'
@@ -516,7 +505,7 @@ function askForHelp(){
   unlock()
   if(talkState==='speaking')stop(null,true)
   status.textContent=''
-  interpret('Je ne sais pas quoi répondre. Explique-moi simplement ta dernière question en français, donne-moi un exemple de réponse en anglais, puis laisse-moi essayer.',false)
+  interpret(pack.HELP,false)
 }
 
 function handleAlert(alert){
@@ -807,7 +796,9 @@ async function init(){
     const voiceSelect=$('#voiceSelect')
     voiceSelect.replaceChildren()
     for(const v of boot.voices||['Daniel'])voiceSelect.add(new Option(v,v))
-    const chosenVoice=boot.memory?.voice||boot.voices?.[0]||'Daniel'
+    // The voice also tells Elliot which language to explain in. In French, the owner's choice is kept.
+    const chosenVoice=lang!=='fr'&&lang!=='en'?pack.VOICE:boot.memory?.voice||boot.voices?.[0]||'Daniel'
+    if(![...voiceSelect.options].some(o=>o.value===chosenVoice))voiceSelect.add(new Option(chosenVoice,chosenVoice))
     voiceSelect.value=chosenVoice
     setVoice(chosenVoice)
 
@@ -863,7 +854,7 @@ async function init(){
   window.addEventListener('keydown',e=>{if(talkKey(e)){e.preventDefault();if(!e.repeat)holdTalk()}})
   window.addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='Enter')releaseTalk()})
   window.addEventListener('blur',releaseTalk)
-  $('#micLang').onclick=()=>setMicLang({auto:'fr',fr:'en',en:'auto'}[micLang])
+  $('#micLang').onclick=()=>setMicLang({auto:NATIVE,[NATIVE]:'en',en:'auto'}[micLang])
   $('#englishLesson').onclick=async()=>{
     unlock()
     const ending=inEnglishLesson()
@@ -872,7 +863,7 @@ async function init(){
     renderTutorUI((await r.json()).tutor)
     if(ending){stop(null,true);status.textContent='English lesson ended.';mic.resume();return}
     setMicLang('auto')
-    interpret('Commençons mon cours d’anglais.',false)
+    interpret(pack.START,false)
   }
   $('#tutorReset').onclick=async()=>{
     const r=await post('/tutor',{clear:true})

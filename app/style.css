@@ -666,3 +666,6 @@ body[data-webcam="true"] canvas {
 #newsDialog h3 small{font-weight:400;color:var(--muted)}
 #newsDialog ul{margin:0;padding-left:20px;font-size:15px;line-height:1.45}
 #newsDialog>button{margin-top:20px}
+.langs{display:flex;justify-content:center;gap:8px}
+.langs button{min-height:44px;padding:4px 16px;border-radius:999px;font-size:15px;font-weight:500}
+.langs button[aria-pressed=true]{border-color:var(--meeb-blurple);color:var(--meeb-blurple);font-weight:700}

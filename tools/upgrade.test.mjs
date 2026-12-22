@@ -7,7 +7,12 @@ import {valid,splitSpeech} from '../app/actions.js'
 import {endpoint} from '../app/endpoint.js'
 import {parseTranscript} from '../app/history.js'
 import {actions,buildInstructions,normalizeReply,normalizeVisual,extractStreamingLine,firstSpeechChunk} from '../prompt.mjs'
-import {pcm16ToWav,fastMouthCues,estimateCues,speechParts} from '../speech.mjs'
+import * as spanish from '../languages/es.mjs'
+import {pickCandidate} from '../listen.mjs'
+import * as frText from '../app/lang/fr.js'
+import * as esText from '../app/lang/es.js'
+import {pickLanguage} from '../app/i18n.js'
+import {voiceLanguage,pcm16ToWav,fastMouthCues,estimateCues,speechParts} from '../speech.mjs'
 import {
   DEFAULT_MEEBIT_ID,
   BUNDLED_MEEBITS,
@@ -1111,4 +1116,24 @@ let input='';process.stdin.on('data',c=>input+=c).on('end',()=>{
     assert.equal(bodies[1].temperature,undefined)
     assert.deepEqual(bodies[1].output_config,{effort:'low'})
   }finally{await rm(dir,{recursive:true,force:true})}
+})
+
+test('Spanish: voice, exercises, language choice and speech detection',async()=>{
+  assert.deepEqual(speechParts('Soy Elliot. Repite: “I am Elliot.”',spanish),[{lang:'es',text:'Soy Éliot. Repite:'},{lang:'en',text:'I am Elliot.'}])
+  assert.equal((await voiceLanguage('Español')).code,'es')
+  assert.equal((await voiceLanguage('Français')).code,'fr')
+  assert.equal(await voiceLanguage('Daniel'),null)
+  // Both languages offer the same exercises.
+  const shape=p=>p.LESSONS.map(l=>[l.label,(l.items||[]).map(i=>i[0])])
+  assert.deepEqual(shape(esText),shape(frText))
+  assert.equal(pickLanguage(null,null,['es-MX','en']),'es')
+  assert.equal(pickLanguage(null,'fr',['es']),'fr')
+  assert.equal(pickLanguage('es','fr',['fr']),'es')
+  assert.equal(pickLanguage('xx',null,['de']),'fr')
+  // An older speech helper prefers the wrong English guess; a rebuilt one is trusted.
+  const heard={text:'Key arrow oona mesa',lang:'en',candidates:[{text:'Key arrow oona mesa',lang:'en',confidence:.6},{text:'Quiero una mesa',lang:'es',confidence:.9}]}
+  assert.equal(pickCandidate(heard,'es_ES,en_US').lang,'es')
+  assert.equal(pickCandidate({...heard,weighed:['es','en']},'es_ES,en_US').lang,'en')
+  assert.equal(pickCandidate({text:'x',lang:'es',candidates:[{text:'Ay guan ti',lang:'es',confidence:.6},{text:'I want tea',lang:'en',confidence:.85}]},'es_ES,en_US').lang,'en')
+  assert.equal(pickCandidate(heard,'fr_FR,en_US').lang,'en')
 })

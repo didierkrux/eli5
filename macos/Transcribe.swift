@@ -5,7 +5,7 @@ import Speech
 
 // Accept mono, 16 kHz, signed little-endian PCM via stdin. No audio files.
 // Argument: one locale, or several separated by commas ("fr_FR,en_US") to detect which one was spoken.
-// Prints {"text","lang","candidates"}.
+// Prints {"text","lang","candidates","weighed"}; "weighed" lists the languages compared.
 struct Candidate: Encodable {
   let lang: String
   let text: String
@@ -16,6 +16,7 @@ struct Output: Encodable {
   let text: String
   let lang: String
   let candidates: [Candidate]
+  let weighed: [String]
 }
 
 @main struct Transcribe {
@@ -24,20 +25,19 @@ struct Output: Encodable {
       let data = FileHandle.standardInput.readDataToEndOfFile()
       guard data.count >= 3200, data.count <= 32_000 * 50, data.count % 2 == 0 else { exit(2) }
       let names = (CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "en_US").split(separator: ",").map(String.init)
-      let several = names.count > 1
       let found = await withTaskGroup(of: Candidate?.self) { group in
-        for name in names { group.addTask { try? await transcribe(data, name, several) } }
+        for name in names { group.addTask { try? await transcribe(data, name, names) } }
         var all: [Candidate] = []
         for await one in group { if let one { all.append(one) } }
         return all.sorted { $0.score > $1.score }
       }
       guard let best = found.first else { exit(3) }
-      let out = Output(text: best.text, lang: best.lang, candidates: found)
+      let out = Output(text: best.text, lang: best.lang, candidates: found, weighed: names.map { String($0.prefix(2)) })
       FileHandle.standardOutput.write(try JSONEncoder().encode(out))
     } catch { exit(3) }
   }
 
-  static func transcribe(_ data: Data, _ name: String, _ several: Bool) async throws -> Candidate {
+  static func transcribe(_ data: Data, _ name: String, _ names: [String]) async throws -> Candidate {
     let module = SpeechTranscriber(locale: Locale(identifier: name), transcriptionOptions: [], reportingOptions: [], attributeOptions: [.transcriptionConfidence])
     // First use of a language downloads its on-device model.
     if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
@@ -64,15 +64,15 @@ struct Output: Encodable {
     let (text, confidence) = try await output
     let lang = String(name.prefix(2))
     // The wrong model produces unsure words that rarely form a sentence in its own language, so weigh both signals.
-    let score = text.isEmpty ? 0 : several ? confidence * (0.5 + 0.5 * likelihood(text, lang)) : confidence
+    let score = text.isEmpty ? 0 : names.count > 1 ? confidence * (0.5 + 0.5 * likelihood(text, lang, among: names)) : confidence
     return Candidate(lang: lang, text: text, confidence: confidence, score: score)
   }
 
-  static func likelihood(_ text: String, _ lang: String) -> Double {
+  static func likelihood(_ text: String, _ lang: String, among names: [String]) -> Double {
     let recognizer = NLLanguageRecognizer()
-    recognizer.languageConstraints = [.french, .english]
+    recognizer.languageConstraints = names.map { NLLanguage(rawValue: String($0.prefix(2))) }
     recognizer.processString(text)
-    return recognizer.languageHypotheses(withMaximum: 2)[NLLanguage(rawValue: lang)] ?? 0
+    return recognizer.languageHypotheses(withMaximum: names.count)[NLLanguage(rawValue: lang)] ?? 0
   }
 
   static func collect(_ module: SpeechTranscriber) async throws -> (String, Double) {

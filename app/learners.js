@@ -1,9 +1,11 @@
 // Names, places and the leaderboard. Everything shown here is already in the learner's language.
-import {t,lang} from './i18n.js'
+import {t,L,lang} from './i18n.js'
 import {ownKey,setOwnKey} from './key.js'
-const L=(en,fr)=>lang==='fr'?fr:en
+import {languagePicker} from './news.js'
+// Stored in French; shown in the learner's language.
+const SKILL_NAMES={Vocabulaire:'Vocabulary',Grammaire:'Grammar','Compréhension':'Comprehension',Expression:'Speaking'}
 const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids.filter(k=>k!=null&&k!==''));return n}
-const count=(n,en,fr)=>`${n} ${L(en,fr)}${n>1?'s':''}`
+const count=(n,en,fr)=>`${n} ${L(en,fr)}${n>1||n===0&&lang!=='fr'?'s':''}`
 
 export function createLearners({boot,onJoined}){
   let me=boot?.learner||null, board=boot?.board||{learners:[]}, wanted=null, keyRefused=false
@@ -31,7 +33,7 @@ export function createLearners({boot,onJoined}){
   error.setAttribute('role','alert')
   const go=el('button',{className:'primary',textContent:L('Start','Commencer')})
   const later=el('button',{type:'button',textContent:L('Demo','Démo')})
-  const form=el('form',{},title,intro,nameField,codeField,keyField,error,go,swap,later)
+  const form=el('form',{},languagePicker(),title,intro,nameField,codeField,keyField,error,go,swap,later)
   const join=el('dialog',{id:'joinDialog'},form)
   join.setAttribute('aria-labelledby','joinTitle')
   function useKey(on){
@@ -101,7 +103,7 @@ export function createLearners({boot,onJoined}){
         el('div',{className:'skills'},...l.skills.map(s=>{
           const dots=el('i',{className:'dots'});dots.style.setProperty('--level',s.level)
           dots.setAttribute('role','img');dots.setAttribute('aria-label',`${s.level}/5`)
-          return el('span',{},s.name,dots)
+          return el('span',{},L(SKILL_NAMES[s.name]||s.name,s.name),dots)
         })),
         el('small',{textContent:`${count(l.turns,'spoken answer','réponse')} · ${count(l.days,'day','jour')}`}))
       if(l.id){

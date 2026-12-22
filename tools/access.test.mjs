@@ -193,7 +193,7 @@ test('wrong codes are limited per visitor and overall',async t=>{
 test('the version shown to learners matches the package',async t=>{
   const {call}=await start(t)
   assert.equal((await call('GET','/version')).json.version,VERSION)
-  for(const v of CHANGELOG)assert.ok(v.en.length&&v.en.length===v.fr.length,v.version)
+  for(const v of CHANGELOG)assert.ok(v.en.length&&v.en.length===v.fr.length&&v.en.length===v.es.length,v.version)
 })
 
 test('page files are compressed and not sent again when unchanged',async t=>{

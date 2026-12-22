@@ -275,6 +275,7 @@ function createBrowserSpeechPlayer(fullLine,cues,speaker){
     const synth=window.speechSynthesis
     try{synth.cancel()}catch{}
     const utterance=new SpeechSynthesisUtterance(fullLine)
+    if(speaker==='Español')utterance.lang='es-ES'
     try{
       const voices=synth.getVoices?.()||[]
       const match=voices.find(v=>v.name===speaker)||voices.find(v=>v.name.toLowerCase().includes(String(speaker||'').toLowerCase()))

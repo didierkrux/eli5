@@ -1,10 +1,10 @@
-import {lang} from './i18n.js'
+import {lang,LANGUAGES} from './i18n.js'
 import {unlock,setDuck} from './mouth.js'
 import {endpoint} from './endpoint.js'
 import {matchWakeWord,normalizeWakeWord} from './wake.js'
 
 const $=s=>document.querySelector(s)
-const STOP_PHRASE_RE=/^(?:end (?:voice )?(?:chat|conversation)|stop listening|microphone off|mic off|stop|cancel|arrête(?: d[’']écouter)?|coupe le micro|fin de (?:la )?conversation)\s*[.!?]*$/i
+const STOP_PHRASE_RE=/^(?:end (?:voice )?(?:chat|conversation)|stop listening|microphone off|mic off|stop|cancel|arrête(?: d[’']écouter)?|coupe le micro|fin de (?:la )?conversation|deja de escuchar|apaga el micr[oó]fono|fin de la conversaci[oó]n)\s*[.!?]*$/i
 
 export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetingLog,onState,onStreamReady,elements=null,labels=null,manual=false}={}){
   const button=elements?.talk!==undefined?elements.talk:$('#talk')
@@ -25,7 +25,8 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
   let duckTimer=null, ducked=false, suspectFrames=0, duckMisses=0, duckCooldownUntil=0
   let meetingMode=false,wakeWord='hey meebit',followUpMs=18000,followUpUntil=0,inputDeviceId=''
   let streamDeviceId='',streamMeetingMode=false
-  let speechLang=lang==='fr'?'auto':'en'
+  const native=LANGUAGES.some(([code])=>code===lang)?lang:'fr'
+  let speechLang=lang==='en'?'en':'auto'
   let sttMode='none', recognition=null, browserInterim='', browserSubmitTimer=null
 
   // Hold-to-talk: the button alone decides when a message starts and ends, so a pause never sends it.
@@ -180,7 +181,7 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
     rec.continuous=true
     rec.interimResults=true
     // The browser handles one language at a time; automatic detection needs the macOS speech helper.
-    rec.lang=speechLang!=='en'?'fr-FR':lang==='fr'?'en-US':navigator.language||'en-US'
+    rec.lang=speechLang!=='en'?{fr:'fr-FR',es:'es-ES'}[native]:lang!=='en'?'en-US':navigator.language||'en-US'
     let finalBuffer=''
 
     rec.onresult=e=>{
@@ -325,7 +326,7 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
   }
 
   function setSpeechLang(next){
-    if(next===speechLang||!['auto','fr','en'].includes(next))return
+    if(next===speechLang||!['auto',native,'en'].includes(next))return
     speechLang=next
     if(active&&mode==='listening'&&sttMode==='browser')listen()
   }
@@ -362,7 +363,7 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
     const current=epoch
     draw('transcribing',textLabels.transcribing)
     try{
-      const result=await fetch('/transcribe',{method:'POST',headers:{'X-Meebit':'stage','X-Meebit-Lang':speechLang,'Content-Type':'application/octet-stream'},body:clip,signal:job.signal})
+      const result=await fetch('/transcribe',{method:'POST',headers:{'X-Meebit':'stage','X-Meebit-Lang':speechLang==='auto'&&native!=='fr'?'auto-'+native:speechLang,'Content-Type':'application/octet-stream'},body:clip,signal:job.signal})
       const data=await result.json().catch(()=>({}))
       if(current!==epoch||job.signal.aborted)return
       controller=null

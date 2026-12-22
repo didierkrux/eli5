@@ -1,209 +1,47 @@
-// Interface language. French by default; open the page with ?lang=en (or ?lang=fr) to switch, and the choice is remembered.
+// Interface language. French unless the browser is in another language Elliot teaches from; the picker or ?lang=es changes it, and the choice is remembered.
 // English source strings stay in the code. The page is translated as it renders, so app logic never sees translated text.
+import * as fr from './lang/fr.js'
+import * as es from './lang/es.js'
 const KEY='meebit.lang'
+const PACKS={fr,es}
+// The languages Elliot explains in. To add one: a file in app/lang, one in languages/, and a line here.
+export const LANGUAGES=[['fr','Français'],['es','Español']]
+export function pickLanguage(asked,saved,preferred=[]){
+  const known=code=>code==='en'||Object.hasOwn(PACKS,code)
+  if(known(asked))return asked
+  if(known(saved))return saved
+  const first=String(preferred[0]||'').slice(0,2).toLowerCase()
+  return Object.hasOwn(PACKS,first)?first:'fr'
+}
 function pick(){
   if(typeof location==='undefined')return 'en'
   const asked=new URLSearchParams(location.search).get('lang')
-  try{
-    if(asked==='fr'||asked==='en')localStorage.setItem(KEY,asked)
-    return asked==='fr'||asked==='en'?asked:localStorage.getItem(KEY)||'fr'
-  }catch{return asked==='en'?'en':'fr'}
+  let saved=null
+  try{saved=localStorage.getItem(KEY)}catch{}
+  const found=pickLanguage(asked,saved,navigator.languages)
+  if(asked&&asked===found)try{localStorage.setItem(KEY,asked)}catch{}
+  return found
 }
 export const lang=pick()
+// The English interface is for the owner; its lessons are still explained in French.
+export const pack=PACKS[lang]||fr
 
-const FR={
-  // Learners
-  'Leaderboard':'Classement','I don’t know':'Je ne sais pas','Could not join. Try again.':'Impossible de s’inscrire. Réessaie.',
-  'Choose a name of 2 to 20 letters or numbers.':'Choisis un nom de 2 à 20 lettres ou chiffres.',
-  'Too many attempts. Try again in 15 minutes.':'Trop d’essais. Réessaie dans 15 minutes.','That code is not right.':'Ce code n’est pas le bon.',
-  'That name is already taken. If it is you, enter your personal code.':'Ce nom est déjà pris. Si c’est toi, entre ton code personnel.',
-  'The access code is right, but this name is already taken. Choose another name, or enter your personal code.':'Le code d’accès est bon, mais ce prénom est déjà pris. Choisis-en un autre, ou entre ton code personnel.',
-  'Enter the access code, or use your own API key.':'Entre le code d’accès, ou utilise ta propre clé API.',
-  'That API key does not look right. It starts with sk-ant-.':'Cette clé API n’a pas la bonne forme. Elle commence par sk-ant-.',
-  'Could not check the key with Anthropic. Try again.':'Impossible de vérifier la clé auprès d’Anthropic. Réessaie.',
-  'Anthropic refused this API key.':'Anthropic a refusé cette clé API.','Your API account has no credit left.':'Ton compte API n’a plus de crédit.',
-  'Enter your API key again on this device.':'Entre à nouveau ta clé API sur cet appareil.',
-  'Your place is no longer active. Reload the page to join again.':'Ta place n’est plus active. Recharge la page pour t’inscrire à nouveau.',
-  // Header
-  'Loading':'Chargement','Join Meet':'Rejoindre Meet','Setup':'Configurer','Tutor':'Tuteur','Watch':'Surveiller','Workspace':'Espace','Voice on':'Voix activée','Voice off':'Voix coupée','Chat':'Discussion',
-  'Active project workspace':'Projet actif','Switch active workspace':'Changer de projet','Meebit body':'Corps du Meebit',
-  'Switch between bundled Meebits or local/verified holder Meebits':'Choisir un Meebit inclus, local ou vérifié',
-  'Switch Meebit & holder verification':'Changer de Meebit et vérifier la détention',
-  'Experimental: Launch Walter into a Google Meet call with OBS Virtual Camera and Wake Word':'Expérimental : faire entrer Walter dans un appel Google Meet avec la caméra virtuelle OBS et le mot d’activation',
-  'Experimental: Google Meet, OBS Webcam & Virtual Audio Routing':'Expérimental : Google Meet, webcam OBS et routage audio virtuel',
-  'Configure Claude, Gemini, OpenAI / Ollama & Codex CLI':'Configurer Claude, Gemini, OpenAI / Ollama et Codex CLI',
-  'Toggle Socratic Tutor mode':'Activer ou désactiver le tuteur socratique','Background project watchers & monitors':'Surveillance du projet en arrière-plan',
-  'Toggle Workspace Outputs panel':'Afficher ou masquer l’espace de travail','Toggle spoken replies':'Activer ou couper les réponses vocales','Open conversation':'Ouvrir la conversation',
-  'Disconnected':'Déconnecté','Demo · Ready':'Démo · Prêt','Built-in zero-key demo brain':'Cerveau de démo intégré, sans clé',
-  // Stage
-  'Interactive 3D Meebit on stage with a status monitor behind and a voxel beacon on the right':'Meebit 3D interactif sur scène, avec un écran d’état derrière et une balise à droite',
-  'Socratic Tutor Skill Map':'Carte de compétences du tuteur socratique','Socratic Tutor':'Tuteur socratique','Reset':'Réinitialiser','Reset skill map':'Réinitialiser la carte de compétences',
-  'LLM training':'Entraînement de LLM','Python async':'Python async','Solidity security':'Sécurité Solidity',
-  'Elliot · English lessons':'Elliot · Cours d’anglais','What would you like to practise?':'Que veux-tu pratiquer ?','Back':'Retour','Microphone':'Micro',
-  'Continue':'Continuer','Role play':'Jeu de rôle','Vocabulary':'Vocabulaire','Grammar':'Grammaire','Quick test':'Petit test',
-  'My day':'Ma journée','Hobbies':'Loisirs','Travel':'Voyages','Work':'Travail','Hotel':'Hôtel','Airport':'Aéroport','Job interview':'Entretien d’embauche','Everyday life':'Vie quotidienne','Food':'Nourriture','Present':'Présent','Past':'Passé','Future':'Futur',
-  'Allow the microphone in your browser, then tap the button again.':'Autorise le micro dans ton navigateur, puis touche à nouveau le bouton.',
-  'One moment…':'Un instant…','Release to send':'Relâche pour envoyer','Elliot is thinking…':'Elliot réfléchit…','Hold to reply':'Maintiens pour répondre','Hold to talk':'Maintiens pour parler','Keep the button held while you speak.':'Garde le bouton appuyé pendant que tu parles.',
-  'Settings':'Réglages','Settings and tools':'Réglages et outils','AI brain':'IA','Character':'Personnage','Tools':'Outils','Actions':'Actions','Board':'Tableau','Close board':'Fermer le tableau',
-  'Chart or diagram':'Graphique ou schéma','CHART':'GRAPHIQUE','Close chart':'Fermer le graphique',
-  'Watcher failed':'Échec d’une surveillance','Dismiss alert':'Ignorer l’alerte','Output log':'Journal de sortie','Ask Meebit to explain':'Demander une explication','Re-run check':'Relancer la vérification','Project alert':'Alerte du projet',
-  'Workspace Outputs':'Espace de travail','Clear outputs':'Effacer les résultats','Clear':'Effacer','Close workspace':'Fermer l’espace de travail',
-  'Code, plans, visuals, and structured outputs appear here as you build together.':'Le code, les plans, les visuels et les résultats structurés apparaissent ici au fil de votre travail.',
-  // Conversation
-  'Conversation and voice settings':'Conversation et réglages de la voix','Conversation':'Conversation','Close conversation':'Fermer la conversation','Connecting…':'Connexion…',
-  'Your messages and full answers appear here. Switch between':'Vos messages et les réponses complètes apparaissent ici. Passez de',
-  'Demo (No API Key)':'Démo (sans clé API)',', and':' et',
-  'without losing context.':'sans perdre le contexte.',
-  'Restore an earlier conversation':'Restaurer une conversation précédente',
-  'Paste a conversation transcript. Your next question will include recent messages for context. No requests are replayed.':'Collez la transcription d’une conversation. Votre prochaine question inclura les messages récents comme contexte. Aucune demande n’est rejouée.',
-  'Earlier conversation':'Conversation précédente','Paste messages here':'Collez les messages ici','Restore messages':'Restaurer les messages',
-  'Voice, Memory & AI Brain settings':'Réglages de la voix, de la mémoire et de l’IA','Configure Claude, Gemini, OpenAI / Ollama, or Codex CLI':'Configurer Claude, Gemini, OpenAI / Ollama ou Codex CLI',
-  'AI Brain Setup…':'Configurer l’IA…','AI Brain Setup':'Configuration de l’IA','Voice':'Voix','Hands-free barge-in':'Interruption à la voix','Persistent memory':'Mémoire persistante','Clear all':'Tout effacer',
-  'Teach your Meebit something to remember…':'Apprenez quelque chose à votre Meebit…','Remember':'Retenir','Reasoning':'Raisonnement','New chat':'Nouvelle discussion',
-  'Low':'Faible','Medium':'Moyen','High':'Élevé','Extra high':'Très élevé','Minimal':'Minimal','None':'Aucun','Max':'Maximal',
-  'No saved memories yet. Say "remember that…" or add one below.':'Aucun souvenir enregistré. Dites « souviens-toi que… » ou ajoutez-en un ci-dessous.','Forget':'Oublier',
-  // Setup
-  'Close setup':'Fermer la configuration',
-  'Demo mode works right away with zero API keys. Connect any provider below — keys are saved locally in':'Le mode démo fonctionne immédiatement, sans clé API. Connectez un fournisseur ci-dessous : les clés sont enregistrées localement dans',
-  '(mode 0600) and never leave your machine except to call your chosen API.':'(mode 0600) et ne quittent votre machine que pour appeler l’API choisie.',
-  'AI Providers':'Fournisseurs d’IA','Claude (Claude Code CLI or Anthropic API)':'Claude (Claude Code CLI ou API Anthropic)','Not configured':'Non configuré','API configured':'API configurée','Configured':'Configuré','Local Ollama/API':'Ollama/API locale','Detected':'Détecté','Not installed':'Non installé','Checking…':'Vérification…',
-  'Claude Code CLI (signed in)':'Claude Code CLI (connecté)',
-  'Auto-detects a signed-in':'Détecte automatiquement une CLI','CLI (no API key needed), or add an Anthropic API key below.':'connectée (sans clé API), ou ajoutez une clé API Anthropic ci-dessous.',
-  'API Key (':'Clé API (','— optional if signed into Claude Code CLI)':'— facultative si Claude Code CLI est connecté)','Clear key':'Effacer la clé','Model':'Modèle',
-  'run':'lancez','as a stdio MCP server while':'comme serveur MCP stdio pendant que','is running (see':'est actif (voir',
-  'Gemini (Google AI Studio API)':'Gemini (API Google AI Studio)','OpenAI / Ollama / Local Compatible':'OpenAI / Ollama / compatible local',
-  'Works with OpenAI, OpenRouter, LM Studio, or local Ollama (no API key needed for':'Fonctionne avec OpenAI, OpenRouter, LM Studio ou Ollama en local (sans clé API pour',
-  'sk-… (optional for localhost Ollama)':'sk-… (facultatif pour Ollama en local)','Base URL':'URL de base','Use Ollama':'Utiliser Ollama',
-  'Auto-detected from':'Détecté automatiquement depuis',', your':', votre',', or':' ou',
-  'Empty API key fields keep your existing saved key.':'Un champ de clé vide conserve la clé déjà enregistrée.','Save settings':'Enregistrer',
-  'Filled local Ollama defaults. Click Save settings to connect.':'Valeurs d’Ollama en local remplies. Cliquez sur Enregistrer pour vous connecter.',
-  'Clearing key…':'Effacement de la clé…','Could not clear key.':'Impossible d’effacer la clé.','Saved key cleared.':'Clé enregistrée effacée.','Saving settings…':'Enregistrement…','Could not save settings.':'Impossible d’enregistrer les réglages.','Settings saved locally.':'Réglages enregistrés localement.',
-  'Sign into Claude Code CLI (`claude`) for zero-key voice chat, or add an Anthropic API key below.':'Connectez-vous à Claude Code CLI (`claude`) pour discuter sans clé, ou ajoutez une clé API Anthropic ci-dessous.',
-  'Codex CLI was not found in PATH, CODEX_BIN, or ~/.local/bin/codex. Install Codex CLI or use Claude, Gemini, or OpenAI / Ollama.':'Codex CLI est introuvable dans PATH, CODEX_BIN ou ~/.local/bin/codex. Installez Codex CLI ou utilisez Claude, Gemini ou OpenAI / Ollama.',
-  'Nothing to update.':'Rien à mettre à jour.','Could not save brain configuration.':'Impossible d’enregistrer la configuration de l’IA.','Could not update configuration.':'Impossible de mettre à jour la configuration.',
-  // Meet
-  'Google Meet & Virtual Webcam (Experimental)':'Google Meet et webcam virtuelle (expérimental)','Google Meet & Webcam':'Google Meet et webcam','Experimental':'Expérimental','Close Meet setup':'Fermer les réglages Meet',
-  'Experimental 2-tile hack to let your 3D Meebit join a live Google Meet call via OBS Virtual Camera and virtual audio routing. Works best in Chrome + OBS (and BlackHole 2ch + 16ch on macOS, or VB-Cable on Windows).':'Montage expérimental à deux vignettes pour que votre Meebit 3D rejoigne un appel Google Meet via la caméra virtuelle OBS et un routage audio virtuel. Fonctionne mieux avec Chrome + OBS (et BlackHole 2ch + 16ch sur macOS, ou VB-Cable sur Windows).',
-  '1. Dial In to Google Meet':'1. Se connecter à Google Meet','https://meet.google.com/xxx-xxxx-xxx or code (blank = new)':'https://meet.google.com/xxx-xxxx-xxx ou code (vide = nouvel appel)','Dial In':'Se connecter',
-  'Also open OBS for Virtual Camera (auto-installs':'Ouvrir aussi OBS pour la caméra virtuelle (installe automatiquement',
-  '2. Wake Word (“Hey Walter”)':'2. Mot d’activation (« Hey Walter »)','Enable Meeting Mode (only respond when addressed)':'Activer le mode réunion (ne répond que si on s’adresse à lui)','Wake phrase':'Phrase d’activation','Follow-up window':'Délai de relance',
-  'Off (require wake word every turn)':'Désactivé (mot d’activation requis à chaque fois)','12 seconds':'12 secondes','18 seconds':'18 secondes','30 seconds':'30 secondes',
-  '3. Webcam Mirror & Virtual Audio Routing':'3. Miroir webcam et routage audio virtuel','Head & shoulders webcam framing':'Cadrage webcam tête et épaules','Pop-out Webcam':'Détacher la webcam','Copy OBS Browser Source URL':'Copier l’URL de source navigateur OBS',
-  'Listen from (Meet audio / Mic)':'Écouter depuis (audio Meet / micro)','Speak to (Meet mic / Output)':'Parler vers (micro Meet / sortie)','System Default Mic':'Micro par défaut du système','System Default Speaker':'Haut-parleur par défaut du système','System Default':'Sortie par défaut',
-  'Refresh audio devices':'Actualiser les périphériques audio','Test Voice → Meet Mic':'Tester la voix → micro Meet',
-  '2-Tile Setup:':'Configuration à deux vignettes :','In':'Dans','your':'votre','browser, use your normal webcam & headset. In':'navigateur, utilisez votre webcam et votre casque habituels. Dans la fenêtre Chrome de','Walter\'s':'Walter','Chrome window, pick Camera:':', choisissez Caméra :',', Mic:':', Micro :',', Speaker:':', Haut-parleur :','(or VB-Cable on Windows).':'(ou VB-Cable sur Windows).',
-  'Live Meeting Gate Log':'Journal de la réunion','No meeting speech heard yet.':'Aucune parole entendue pour l’instant.',
-  'Status unavailable':'État indisponible','Manual OBS + VB-Cable / Virtual Audio':'OBS manuel + VB-Cable / audio virtuel',
-  'Tip (macOS): install virtual audio via `brew install blackhole-2ch blackhole-16ch` (see README for setup).':'Astuce (macOS) : installez l’audio virtuel avec `brew install blackhole-2ch blackhole-16ch` (voir le README).',
-  'Arming Meeting Mode, OBS Virtual Camera & Google Meet…':'Préparation du mode réunion, de la caméra virtuelle OBS et de Google Meet…','Could not launch Google Meet.':'Impossible de lancer Google Meet.','Could not open Google Meet.':'Impossible d’ouvrir Google Meet.','Opening separate Chrome window for Google Meet…':'Ouverture d’une fenêtre Chrome séparée pour Google Meet…',
-  'Meeting Mode (“Hey Walter”) armed! Click Talk to start listening, then select OBS Virtual Camera in Google Meet.':'Mode réunion (« Hey Walter ») prêt ! Cliquez sur Parler pour lancer l’écoute, puis choisissez OBS Virtual Camera dans Google Meet.',
-  'Enter a valid Google Meet link (https://meet.google.com/xxx-xxxx-xxx) or meeting code.':'Saisissez un lien Google Meet valide (https://meet.google.com/xxx-xxxx-xxx) ou un code de réunion.',
-  'Could not play audio to device. Run npm run build:macos or select Chrome audio output.':'Lecture impossible sur ce périphérique. Lancez npm run build:macos ou choisissez une sortie audio de Chrome.',
-  // Watchers
-  'Background watchers':'Surveillances en arrière-plan','Project Watchers':'Surveillance du projet','Close watchers':'Fermer les surveillances',
-  'Run checks in the active workspace. When something fails, the red beacon flashes and your Meebit tells you what broke.':'Lancez des vérifications dans le projet actif. En cas d’échec, la balise rouge clignote et votre Meebit vous dit ce qui a cassé.',
-  'Watcher name (e.g. Build check)':'Nom (ex. : Vérif. du build)','Command (e.g. npm test)':'Commande (ex. : npm test)','Repeat':'Répéter','One-shot':'Une seule fois','Every 15s':'Toutes les 15 s','Every 30s':'Toutes les 30 s','Every 60s':'Toutes les 60 s','Start watcher':'Lancer la surveillance',
-  'No active watchers yet. Start one above to monitor tests or commands.':'Aucune surveillance active. Lancez-en une ci-dessus pour suivre des tests ou des commandes.','Starting…':'Démarrage…','Run now':'Lancer','Remove':'Supprimer','RUNNING':'EN COURS','FAILING':'ÉCHEC','PASSING':'OK','IDLE':'EN ATTENTE',
-  'Unit tests':'Tests unitaires','Watch tests (30s)':'Surveiller les tests (30 s)','Test failure alert':'Simuler une alerte',
-  'Watcher not found':'Surveillance introuvable','Watcher not found or already running':'Surveillance introuvable ou déjà en cours','Maximum of 6 watchers reached. Remove one first.':'Maximum de 6 surveillances atteint. Supprimez-en une d’abord.','Watcher command must be 1–500 characters.':'La commande doit contenir de 1 à 500 caractères.',
-  // Meebits
-  'Meebit Picker and Holder Verification':'Choix du Meebit et vérification de détention','Meebits · Bundled & Holder Verification':'Meebits · Inclus et vérification de détention','Close Meebits':'Fermer Meebits',
-  'Includes 4 bundled Meebits ready out of the box (Meebit #5061, #8614, #8473, #14155) with Male & Female MeebMouth lip-sync. Verified holders can also load their own Meebit locally by placing':'Quatre Meebits sont inclus et prêts à l’emploi (Meebit #5061, #8614, #8473, #14155), avec synchronisation labiale MeebMouth masculine et féminine. Les détenteurs vérifiés peuvent aussi charger leur propre Meebit en plaçant',
-  'into':'dans','(auto-discovered on launch, zero external CDN setup). Subject to the':'(détecté au lancement, sans CDN externe). Soumis aux','Meebits License Terms':'conditions de licence Meebits',
-  'Holder Verification':'Vérification de détention','No wallet':'Aucun portefeuille','0x… Ethereum or delegate.xyz address':'Adresse 0x… Ethereum ou delegate.xyz','Set':'Valider','Browser wallet':'Portefeuille du navigateur','Enter Meebit # (1–20000)':'Numéro du Meebit (1–20000)','Verify & Load':'Vérifier et charger','Bundled & Verified Meebits':'Meebits inclus et vérifiés',
-  'Invalid address.':'Adresse invalide.','Enter a valid 0x Ethereum address.':'Saisissez une adresse Ethereum 0x valide.','Wallet set. Enter a Meebit # below to verify and load.':'Portefeuille enregistré. Saisissez un numéro de Meebit ci-dessous pour le vérifier et le charger.',
-  'No browser wallet detected. Paste your 0x address or delegate.xyz address above.':'Aucun portefeuille détecté dans le navigateur. Collez votre adresse 0x ou delegate.xyz ci-dessus.','Wallet connection cancelled.':'Connexion au portefeuille annulée.','Wallet cleared. Showing bundled Meebits.':'Portefeuille effacé. Affichage des Meebits inclus.','Pick a Meebit ID from 1 to 20000.':'Choisissez un numéro de Meebit entre 1 et 20000.',
-  // Approvals
-  'Decline':'Refuser','Allow once':'Autoriser une fois','Send answer':'Envoyer la réponse','Cancel':'Annuler',
-  'Allow this network destination?':'Autoriser cette destination réseau ?','Run this command outside the sandbox?':'Exécuter cette commande hors du bac à sable ?','Apply these file changes?':'Appliquer ces modifications de fichiers ?','Grant access for this turn?':'Accorder l’accès pour cet échange ?','Allow this app request?':'Autoriser cette demande d’application ?',
-  // Footer
-  'Getting ready…':'Préparation…','Microphone level':'Niveau du micro','Done':'Terminé','Interrupt':'Interrompre','AI Brain':'IA','Message':'Message','Talk':'Parler','End':'Terminer','Send message':'Envoyer le message','Quick actions':'Actions rapides',
-  'Start voice-first conversation (click to talk)':'Démarrer une conversation vocale (cliquez pour parler)','Start voice conversation':'Démarrer une conversation vocale','Send this message and turn off the mic':'Envoyer ce message et couper le micro','End voice conversation and keep chat':'Terminer la conversation vocale et garder la discussion',
-  'Read aloud':'Lire à voix haute','Read your text aloud, or play a sample':'Lire votre texte à voix haute, ou un exemple','Wave':'Saluer','Celebrate':'Célébrer','Shrug':'Hausser les épaules','Teach a trick':'Apprendre un tour','English lesson':'Cours d’anglais','End English lesson':'Terminer le cours','Learn English with explanations in French':'Apprendre l’anglais avec des explications en français','Language the microphone listens for during the lesson':'Langue écoutée par le micro pendant le cours','Mic: automatic':'Micro : automatique','Mic: French':'Micro : français','Mic: English':'Micro : anglais','English lesson ended.':'Cours d’anglais terminé.','Ring bell':'Sonner la cloche','Stop':'Stop',
-  'Stop playback or save unfinished speech as a draft. Sent questions stay in Chat.':'Arrêter la lecture ou garder la parole en brouillon. Les questions envoyées restent dans la discussion.',
-  // Moves
-  'Walk left':'Marcher à gauche','Walk right':'Marcher à droite','Walk home':'Revenir au centre','Walk to desk':'Marcher vers l’écran','Run left':'Courir à gauche','Run right':'Courir à droite','Run home':'Courir au centre','Run to desk':'Courir vers l’écran',
-  'Look left':'Regarder à gauche','Look right':'Regarder à droite','Face me':'Me regarder','Look at desk':'Regarder l’écran','Speak':'Parler','Nod':'Hocher la tête','Shake head':'Secouer la tête','Jump':'Sauter','Think':'Réfléchir','Bow':'S’incliner','Spin':'Tourner','Beacon on':'Balise allumée','Beacon off':'Balise éteinte',
-  // Status and voice
-  'Voice-first ready — tap Talk to speak, or type below.':'Prêt à vous écouter — cliquez sur Parler, ou écrivez ci-dessous.','Go ahead…':'Je vous écoute…','Stopped':'Arrêté','Thinking…':'Réflexion…',
-  'Audio interrupted. The full answer is in Chat.':'Audio interrompu. La réponse complète est dans la discussion.','Playback stopped. Your conversation is in Chat.':'Lecture arrêtée. Votre conversation est dans la discussion.',
-  'Mic off. Your words are in the message box. Press Send when ready.':'Micro coupé. Vos mots sont dans la zone de message. Envoyez quand vous voulez.','Ready. Ring the bell to try it.':'Prêt. Sonnez la cloche pour essayer.','Cleared monitor.':'Écran effacé.','Reply ready in Chat.':'La réponse est dans la discussion.','Try another command.':'Essayez une autre commande.',
-  'Socratic Tutor paused.':'Tuteur socratique en pause.','Skill map cleared. Pick a new topic!':'Carte de compétences effacée. Choisissez un nouveau sujet !','Could not switch workspace.':'Impossible de changer de projet.','Project name required':'Nom de projet requis','Read aloud accepts up to 240 characters.':'La lecture à voix haute accepte 240 caractères maximum.',
-  'Could not load the 3D stage. Open in Chrome with WebGL enabled.':'Impossible de charger la scène 3D. Ouvrez la page dans Chrome avec WebGL activé.',
-  'Listening…':'J’écoute…','Transcribing…':'Transcription…','I missed that. Try again.':'Je n’ai pas compris. Réessayez.','Speak to interrupt · or click Interrupt':'Parlez pour interrompre · ou cliquez sur Interrompre','Mic paused for reply':'Micro en pause pendant la réponse','Listening (browser voice)…':'J’écoute (voix du navigateur)…','Checking voice service…':'Vérification du service vocal…','Starting local speech detection…':'Démarrage de la détection vocale…','Allow microphone access…':'Autorisez l’accès au micro…','Interrupted — listening…':'Interrompu — j’écoute…','Hearing you…':'Je vous entends…',
-  'Mic off. Your conversation is in Chat.':'Micro coupé. Votre conversation est dans la discussion.','Mic off. Saving your words as a draft…':'Micro coupé. Enregistrement du brouillon…','Mic off. Finishing your message…':'Micro coupé. Finalisation de votre message…',
-  'Allow microphone access for this page and try Talk again.':'Autorisez l’accès au micro pour cette page, puis cliquez à nouveau sur Parler.','Allow microphone access for this page and try Talk again. If blocked, open in Chrome.':'Autorisez l’accès au micro pour cette page, puis cliquez à nouveau sur Parler. S’il est bloqué, ouvrez la page dans Chrome.',
-  'Browser speech recognition is unavailable here (Brave blocks it). Open this page in Chrome, or run npm run build:macos.':'La reconnaissance vocale du navigateur est indisponible ici (Brave la bloque). Ouvrez la page dans Chrome, ou lancez npm run build:macos.',
-  'Browser voice input requires Chrome or Edge (or optional macOS speech helper).':'La saisie vocale nécessite Chrome ou Edge (ou l’assistant vocal macOS facultatif).','Browser voice input active. Speak, then pause. Say “stop listening” to finish.':'Saisie vocale active. Parlez, puis marquez une pause. Dites « arrête d’écouter » pour finir.','Speak, then pause. Say “stop listening” to finish.':'Parlez, puis marquez une pause. Dites « arrête d’écouter » pour finir.','Open this page in Chrome to use the microphone.':'Ouvrez cette page dans Chrome pour utiliser le micro.',
-  'Microphone disconnected. Tap Talk to reconnect.':'Micro déconnecté. Cliquez sur Parler pour le reconnecter.','Connect a microphone and try Talk again.':'Branchez un micro et cliquez à nouveau sur Parler.','Selected audio input was unavailable; fell back to System Default Mic.':'L’entrée audio choisie est indisponible ; retour au micro par défaut.','Speech detection could not start. Reload the page and try Talk again.':'La détection vocale n’a pas pu démarrer. Rechargez la page et réessayez.','Speech detection failed':'Échec de la détection vocale',
-  'Please say that again.':'Pouvez-vous répéter ?','Try a shorter message.':'Essayez un message plus court.','Still transcribing. Try that again.':'Transcription en cours. Réessayez.','Local macOS speech transcription is not available on this machine.':'La transcription vocale macOS n’est pas disponible sur cette machine.',
-  'Could not prepare this voice line.':'Impossible de préparer cette phrase.','Voice playback is unavailable in this browser.':'La lecture vocale est indisponible dans ce navigateur.','Tap Talk or Read aloud to enable audio.':'Cliquez sur Parler ou Lire à voix haute pour activer le son.',
-  'Waiting for your approval…':'En attente de votre accord…','This request has expired. Try again.':'Cette demande a expiré. Réessayez.','Continuing…':'On continue…','Connection interrupted. Try again.':'Connexion interrompue. Réessayez.','Starting a fresh chat…':'Nouvelle discussion…','Chat is in memory only. Browser storage unavailable.':'La discussion n’est gardée qu’en mémoire. Stockage du navigateur indisponible.',
-  'Save your current draft before restoring another one.':'Enregistrez votre brouillon avant d’en restaurer un autre.','Conversation restored. Your last message is a draft.':'Conversation restaurée. Votre dernier message est en brouillon.','Conversation restored in Chat.':'Conversation restaurée.','Paste a transcript with You and Meebit speaker labels.':'Collez une transcription avec les étiquettes You et Meebit.',
-  'Inspecting project files…':'Examen des fichiers du projet…','Searching workspace…':'Recherche dans le projet…','Checking background watchers…':'Vérification des surveillances…','Running command…':'Exécution d’une commande…','Starting background watcher…':'Lancement d’une surveillance…','Searching the web…':'Recherche sur le Web…','Demo is responding…':'La démo répond…',
-  'Close unused Meebit tabs.':'Fermez les onglets Meebit inutilisés.','This session ended. Reconnecting…':'Session terminée. Reconnexion…','That request is no longer active.':'Cette demande n’est plus active.','Enter up to 6,000 characters.':'Saisissez 6 000 caractères maximum.','Still stopping the last turn. Retry shortly.':'L’échange précédent se termine. Réessayez dans un instant.','Use the local Meebit page.':'Utilisez la page Meebit locale.','Incomplete reply from model. Please retry.':'Réponse incomplète du modèle. Réessayez.','Claude Code CLI timed out after 90s.':'Claude Code CLI n’a pas répondu en 90 s.','Claude Code CLI returned an error.':'Claude Code CLI a renvoyé une erreur.',
-  'You':'Vous','Connection':'Connexion','Watcher':'Surveillance','Quick action':'Action rapide','Body swap':'Changement de Meebit','Bell':'Cloche','Scene':'Scène','Instant':'Instantané','Project switch':'Changement de projet','Meet Test':'Test Meet','Agent':'Agent',
-  // 3D monitor
-  'READY':'PRÊT','ALERT!':'ALERTE !','APPROVAL?':'ACCORD ?','SEARCHING':'RECHERCHE','WORKING':'EN COURS','THINKING':'RÉFLEXION','HEARING YOU':'J’ENTENDS','LISTENING':'J’ÉCOUTE','SPEAKING':'JE PARLE','WATCHING':'SURVEILLANCE','CLICK TO WATCH':'CLIQUER POUR SURVEILLER','SOCRATIC TUTOR':'TUTEUR SOCRATIQUE','LIVE SESSION':'SESSION EN DIRECT','LIVE DISCUSSION':'DISCUSSION EN DIRECT','TOPIC / QUESTION':'SUJET / QUESTION','YOU':'VOUS','BAR':'BARRES','LINE':'COURBE','DONUT':'ANNEAU','TABLE':'TABLEAU','FLOW':'SCHÉMA'
+export function setLanguage(code){
+  try{localStorage.setItem(KEY,code)}catch{}
+  const url=new URL(location.href)
+  // Without storage, the address carries the choice.
+  try{if(localStorage.getItem(KEY)===code)url.searchParams.delete('lang');else url.searchParams.set('lang',code)}catch{url.searchParams.set('lang',code)}
+  if(url.href===location.href)location.reload();else location.replace(url)
 }
 
-// Messages with changing parts. Captured parts go through t() only where noted.
-const PATTERNS=[
-  [/^(“[\s\S]*”) · (.+)$/,m=>`${m[1]} · ${t(m[2])}`],
-  [/^(You|Vous|Connection|Watcher|Meebit #\d+)((?: · (?:Demo|Claude|Gemini|OpenAI|Codex))?) · Web search$/,m=>`${t(m[1])}${m[2]} · Recherche Web`],
-  [/^(.+) · Ready$/,m=>`${m[1]} · Prêt`],[/^(.+) · Setup needed$/,m=>`${m[1]} · À configurer`],
-  [/^Connecting (?:to )?(.+)…$/,m=>`Connexion à ${m[1]}…`],[/^Reconnecting (.+)…$/,m=>`Reconnexion à ${m[1]}…`],
-  [/^Could not connect to (.+)\.$/,m=>`Connexion à ${m[1]} impossible.`],
-  [/^(.+) is thinking…?$/,m=>`${m[1]} réfléchit…`],[/^(.+) is synthesizing…?$/,m=>`${m[1]} rédige…`],
-  [/^(Claude|Gemini|OpenAI|Codex|Demo) · (?!.*Shared history$)(.+)$/,m=>`${m[1]} · ${t(m[2]+'…').replace(/…$/,'')}`],
-  [/^Reading (.+)…$/,m=>`Lecture de ${m[1]}…`],
-  [/^(.+) unavailable\.$/,m=>`${m[1]} est indisponible.`],[/^(.+) is ready!$/,m=>`${m[1]} est prêt !`],
-  [/^New (.+) chat ready\.$/,m=>`Nouvelle discussion ${m[1]} prête.`],
-  [/^Ask (.+) anything…$/,m=>`Demandez ce que vous voulez à ${m[1]}…`],[/^Ask (.+?) \((.+)\)…$/,m=>`Demandez à ${m[1]} (${m[2]})…`],
-  [/^Ask (.+) to teach or quiz you on any topic—one question at a time\.$/,m=>`Demandez à ${m[1]} de vous enseigner un sujet ou de vous interroger, une question à la fois.`],
-  [/^Ask (.+) to teach or quiz you$/,m=>`${m[1]} peut vous interroger`],
-  [/^Socratic Tutor active — ask (.+) to teach or quiz you on anything\.$/,m=>`Tuteur socratique actif — demandez à ${m[1]} de vous enseigner ce que vous voulez.`],
-  [/^On bell {2}· {2}(.+)$/,m=>`À la cloche  ·  ${m[1].split(' → ').map(t).join(' → ')}`],
-  [/^Loading Meebit #(\d+)…$/,m=>`Chargement du Meebit #${m[1]}…`],[/^Checking Meebit #(\d+)…$/,m=>`Vérification du Meebit #${m[1]}…`],[/^Could not load Meebit #(\d+)\.$/,m=>`Impossible de charger le Meebit #${m[1]}.`],
-  [/^Switched to (.+) \((MeebMouth active|original head)\)\.$/,m=>`${m[1]} est en scène (${m[2]==='original head'?'tête d’origine':'MeebMouth actif'}).`],
-  [/^Switched to (.+)\.$/,m=>`${m[1].replace('No API Key','sans clé API')} est sélectionné.`],
-  [/^GLB for Meebit #(\d+) .*Drop (\d+\.glb) into .*$/,m=>`Modèle GLB du Meebit #${m[1]} introuvable. Placez ${m[2]} dans assets/ ou définissez MEEBIT_ASSETS_DIR.`],
-  [/^Meebit #(\d+) is outside the .*Drop (\d+\.glb) into .*$/,m=>`Le Meebit #${m[1]} ne fait pas partie des Meebits inclus. Placez ${m[2]} dans assets/ ou saisissez l’adresse d’un détenteur ou d’un délégué delegate.xyz.`],
-  [/^Meebit #(\d+) is held by (.+), not (.+)\.$/,m=>`Le Meebit #${m[1]} appartient à ${m[2]}, pas à ${m[3]}.`],
-  [/^Could not verify on-chain holder status right now: (.*)$/,m=>`Vérification de détention impossible pour le moment : ${m[1]}`],
-  [/^(Bundled|Local|Verified) · (.+)$/,m=>`${{Bundled:'Inclus',Local:'Local',Verified:'Vérifié'}[m[1]]} · ${m[2]==='GLB missing'?'GLB manquant':m[2]}`],
-  [/^Mic off\. (.+) is finishing your reply\.$/,m=>`Micro coupé. ${m[1]} termine sa réponse.`],
-  [/^Wake mode · follow-up \((\d+)s\)$/,m=>`Mode activation · relance (${m[1]} s)`],[/^Wake mode · waiting for “(.+)”…$/,m=>`Mode activation · en attente de « ${m[1]} »…`],[/^Wake mode active\. Say “(.+)” to begin\.$/,m=>`Mode activation. Dites « ${m[1]} » pour commencer.`],
-  [/^Voice service unavailable \((\d+)\)\.$/,m=>`Service vocal indisponible (${m[1]}).`],
-  [/^Watching “(.+)” in (.+)…$/,m=>`Surveillance de « ${m[1]} » dans ${m[2]}…`],[/^Watch · (.+)$/,m=>`Surveiller · ${m[1]}`],
-  [/^Active workspace: (.+?)( · branch .+?)?\. When a check fails, the red beacon flashes and (.+) tells you what broke\.$/,m=>`Projet actif : ${m[1]}${(m[2]||'').replace('branch','branche').replace('(clean)','(propre)').replace('changed)','modifié(s))')}. En cas d’échec, la balise rouge clignote et ${m[3]} vous dit ce qui a cassé.`],
-  [/^Passed \((\d+)ms · (\d+) runs?\)$/,m=>`Réussi (${m[1]} ms · ${m[2]} exécution${m[2]>1?'s':''})`],
-  [/^Switching workspace to (.+)…$/,m=>`Passage au projet ${m[1]}…`],[/^Focused on (.+)\.$/,m=>`Projet actif : ${m[1]}.`],[/^Switch workspace project to (.+)\?$/,m=>`Passer au projet ${m[1]} ?`],
-  [/^(.+) needs your input$/,m=>`${m[1]} a besoin de votre réponse`],
-  [/^Using Anthropic API \((.+?)\)( · Claude Code CLI also detected\.)?$/,m=>`API Anthropic utilisée (${m[1]})${m[2]?' · Claude Code CLI aussi détecté.':''}`],
-  [/^Signed-in Claude Code CLI detected \((.+)\) — works with zero API key! Optional API key below\.$/,m=>`Claude Code CLI connecté détecté (${m[1]}) : fonctionne sans clé API ! Clé API facultative ci-dessous.`],
-  [/^Codex CLI detected(?: at (.+))?\. Select .*$/,m=>`Codex CLI détecté${m[1]?' : '+m[1]:''}. Choisissez « Codex CLI » dans le sélecteur d’IA en bas.`],
-  [/^(.+?) · (.*?)(Web search enabled · )?Shared history$/,m=>`${t(m[1])} · ${m[2]}${m[3]?'Recherche Web activée · ':''}Historique partagé`],
-  [/^(\d+) Webcam Mirror ✓$/,m=>`${m[1]} miroir webcam ✓`],
-  [/^((?:Chrome ✓|OBS ✓|BlackHole|2ch|16ch|No virtual audio|Manual OBS).*)$/,m=>m[1].replace('Missing','manquant :').replace('No virtual audio detected','Aucun audio virtuel détecté').replace('Manual OBS','OBS manuel').replace('Virtual Audio','audio virtuel').replace(/(\d+) Webcam Mirror/,'$1 miroir webcam')],
-  [/^Auto-routed: (.+)\.$/,m=>`Routage automatique : ${m[1].replace('Listen routed','écoute reliée').replace('Speak routed','voix reliée').replace('Speak route failed','échec du routage de la voix')}.`],
-  [/^Updated voice output → (.+) \((.+)\)\.$/,m=>`Sortie vocale → ${t(m[1])} (${m[2]}).`],[/^Could not route output \((.+)\)\.$/,m=>`Routage de la sortie impossible (${m[1]}).`],
-  [/^Sending test voice to (.+) \((.+)\)…$/,m=>`Test de la voix vers ${t(m[1])} (${m[2]})…`],[/^Could not route to (.+) \((.+)\) — playing on default speaker\.$/,m=>`Routage vers ${m[1]} impossible (${m[2]}) — lecture sur le haut-parleur par défaut.`],
-  [/^Copied (.+) — paste into OBS Browser Source \(1280×720\)\.$/,m=>`${m[1]} copié — collez-le dans la source navigateur OBS (1280×720).`],[/^OBS Browser Source URL: (.+)$/,m=>`URL de source navigateur OBS : ${m[1]}`],
-  [/^Opened (.+?)( \+ OBS)?\. Meeting Mode \(“(.+)”\) is active!$/,m=>`${m[1]}${m[2]||''} ouvert. Mode réunion (« ${m[3]} ») actif !`],[/^Google Meet active — say “(.+)” to address (.+)\.$/,m=>`Google Meet actif — dites « ${m[1]} » pour parler à ${m[2]}.`],
-  [/^Walter is armed for Google Meet(.*) — say “(.+)” to talk!$/,m=>`Walter est prêt pour Google Meet${m[1].replace('grabbed','récupéré :').replace(' from clipboard',' depuis le presse-papiers')} — dites « ${m[2]} » pour parler !`],
-  [/^Hey, (.+) just failed\. ([\s\S]*)$/,m=>`Attention, ${m[1]} vient d’échouer. ${m[2]}`],[/^Good news — (.+) is passing again\.$/,m=>`Bonne nouvelle, ${m[1]} fonctionne à nouveau.`],[/^(.+) is green again\.$/,m=>`${m[1]} est de nouveau au vert.`],[/^(.+) failed\.$/,m=>`${m[1]} a échoué.`],
-  // 3D monitor
-  [/^FAIL · (.+)$/,m=>`ÉCHEC · ${m[1]}`],[/^RUN · (.+)$/,m=>`EN COURS · ${m[1]}`],[/^(\d+) WATCHERS? · OK$/,m=>`${m[1]} SURVEILLANCE${m[1]>1?'S':''} · OK`],[/^MASTERY (\d+)%$/,m=>`MAÎTRISE ${m[1]} %`],[/^TUTOR(: .*)?$/,m=>`TUTEUR${m[1]||''}`]
-]
-
+const PATTERNS=PACKS[lang]?.patterns(t)||[]
 export function t(source){
-  if(lang!=='fr'||typeof source!=='string')return source
+  if(!PACKS[lang]||typeof source!=='string')return source
   const text=source.trim()
   if(!text)return source
-  if(Object.hasOwn(FR,text))return FR[text]
+  if(Object.hasOwn(pack.TEXT,text))return pack.TEXT[text]
   const flat=text.replace(/\s+/g,' ')
-  if(Object.hasOwn(FR,flat))return FR[flat]
+  if(Object.hasOwn(pack.TEXT,flat))return pack.TEXT[flat]
   for(const [re,out] of PATTERNS){
     const m=re.exec(text)
     if(m)return out(m)
@@ -211,8 +49,15 @@ export function t(source){
   return source
 }
 
+// For text built in code: French beside the English, other languages from their file.
+export function L(en,french){
+  if(lang==='fr')return french
+  const out=t(en.trim())
+  return en.endsWith(' ')?out+' ':out
+}
+
 // Never touch what people, models or tools wrote.
-const SKIP='#newsDialog,#newsBtn,#updateBtn,#joinDialog,#boardDialog,#placeNote,script,style,code,pre,textarea,article>div:not(.wsCardHead),#detail,#questions,#alertSummary,#memoryList span,#watchList strong,#tutorSkills .tutorSkill,#projectSelect,#voiceSelect,#visualBody,#visualHeading,#status .caption,#said'
+const SKIP='.langs,#newsDialog,#newsBtn,#updateBtn,#joinDialog,#boardDialog,#placeNote,script,style,code,pre,textarea,article>div:not(.wsCardHead),#detail,#questions,#alertSummary,#memoryList span,#watchList strong,#tutorSkills .tutorSkill,#projectSelect,#voiceSelect,#visualBody,#visualHeading,#status .caption,#said'
 const ATTRS=['title','placeholder','aria-label']
 
 function translateText(node){
@@ -242,8 +87,9 @@ function translateTree(root){
   }
 }
 
-if(typeof document!=='undefined'&&lang==='fr'){
-  document.documentElement.lang='fr'
+if(typeof document!=='undefined'&&PACKS[lang]){
+  document.documentElement.lang=lang
+  if(document.title)document.title=pack.TITLE
   translateTree(document.body)
   new MutationObserver(list=>{
     for(const m of list){

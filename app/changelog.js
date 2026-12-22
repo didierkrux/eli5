@@ -1,22 +1,32 @@
 // What learners see under “What's new”, newest first. The first version must match package.json.
 export const CHANGELOG=[
+  {version:'1.6.0',date:'2026-12-22',
+    en:['Spanish speakers can learn English too: choose “Español” when you enter your name or on the home screen.'],
+    fr:['Les hispanophones peuvent aussi apprendre l’anglais : choisis « Español » en entrant ton nom ou sur l’accueil.'],
+    es:['¡Elliot ya enseña inglés en español! Elige el idioma al escribir tu nombre o en la pantalla de inicio.']},
   {version:'1.5.0',date:'2026-12-22',
     en:['The version and this list of changes are shown in the app.','A button appears when a newer version is ready.','The leaderboard says how you are connected to Claude.'],
-    fr:['La version et cette liste de nouveautés sont visibles dans l’appli.','Un bouton apparaît quand une nouvelle version est prête.','Le classement indique comment tu es connecté à Claude.']},
+    fr:['La version et cette liste de nouveautés sont visibles dans l’appli.','Un bouton apparaît quand une nouvelle version est prête.','Le classement indique comment tu es connecté à Claude.'],
+    es:['La versión y esta lista de novedades se ven en la app.','Aparece un botón cuando hay una versión más nueva.','La clasificación indica cómo te conectas a Claude.']},
   {version:'1.4.0',date:'2026-12-22',
     en:['Talk with an access code or your own Claude API key.','Look around in demo mode without either.','Your progress is kept for 90 days.','Each reply uses about four times less of the AI budget.','Elliot pronounces his name properly in French.'],
-    fr:['Parle avec un code d’accès ou ta propre clé API Claude.','Sans l’un ni l’autre, visite l’appli en mode démo.','Tes progrès sont gardés 90 jours.','Chaque réponse consomme environ quatre fois moins d’IA.','Elliot prononce bien son prénom en français.']},
+    fr:['Parle avec un code d’accès ou ta propre clé API Claude.','Sans l’un ni l’autre, visite l’appli en mode démo.','Tes progrès sont gardés 90 jours.','Chaque réponse consomme environ quatre fois moins d’IA.','Elliot prononce bien son prénom en français.'],
+    es:['Habla con un código de acceso o con tu propia clave API de Claude.','Sin ninguno de los dos, mira la app en modo demo.','Tu progreso se conserva 90 días.','Cada respuesta gasta unas cuatro veces menos IA.','Elliot pronuncia bien su nombre en francés.']},
   {version:'1.3.0',date:'2026-12-22',
     en:['What Elliot said stays on screen while you answer.'],
-    fr:['Ce que dit Elliot reste affiché pendant que tu réponds.']},
+    fr:['Ce que dit Elliot reste affiché pendant que tu réponds.'],
+    es:['Lo que dijo Elliot sigue en pantalla mientras respondes.']},
   {version:'1.2.0',date:'2026-12-22',
     en:['Several learners, each with their own level.','A leaderboard with everyone’s progress.','An “I don’t know” button when you are stuck.','The page opens faster.'],
-    fr:['Plusieurs apprenants, chacun avec son niveau.','Un classement avec les progrès de tous.','Un bouton « Je ne sais pas » quand tu es bloqué.','La page s’ouvre plus vite.']},
+    fr:['Plusieurs apprenants, chacun avec son niveau.','Un classement avec les progrès de tous.','Un bouton « Je ne sais pas » quand tu es bloqué.','La page s’ouvre plus vite.'],
+    es:['Varios estudiantes, cada uno con su nivel.','Una clasificación con el progreso de todos.','Un botón «No lo sé» para cuando te atascas.','La página se abre más rápido.']},
   {version:'1.1.0',date:'2026-12-22',
     en:['A more natural voice in French and English.','Elliot has his own avatar.'],
-    fr:['Une voix plus naturelle en français et en anglais.','Elliot a son propre avatar.']},
+    fr:['Une voix plus naturelle en français et en anglais.','Elliot a son propre avatar.'],
+    es:['Una voz más natural en francés y en inglés.','Elliot tiene su propio avatar.']},
   {version:'1.0.0',date:'2026-12-22',
     en:['First version: a spoken English course with Elliot.'],
-    fr:['Première version : un cours d’anglais à l’oral avec Elliot.']}
+    fr:['Première version : un cours d’anglais à l’oral avec Elliot.'],
+    es:['Primera versión: un curso oral de inglés con Elliot.']}
 ]
 export const VERSION=CHANGELOG[0].version
