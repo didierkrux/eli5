@@ -1051,6 +1051,7 @@ test('the natural voice reads quoted phrases as English and the rest as French',
   assert.deepEqual(speechParts('On dit : “I am hungry.” À toi !'),[{lang:'fr',text:'On dit :'},{lang:'en',text:'I am hungry.'},{lang:'fr',text:'À toi !'}])
   assert.deepEqual(speechParts('“Good evening!” … “Welcome!”'),[{lang:'en',text:'Good evening!'},{lang:'en',text:'Welcome!'}])
   assert.deepEqual(speechParts('…'),[])
+  assert.deepEqual(speechParts('Moi c’est Elliot, avec ton burger. “I am Elliot, a burger?”'),[{lang:'fr',text:'Moi c’est Eliotte, avec ton beurgueur.'},{lang:'en',text:'I am Elliot, a burger?'}])
 })
 
 test('Claude lessons keep instructions identical, send only spoken words back, and stay out of the owner\'s setup',async()=>{
