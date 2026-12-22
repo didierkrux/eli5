@@ -420,11 +420,15 @@ body:not(.learn) #helpMe{display:none}
   #choices{gap:10px}
   #choices button{min-height:68px;font-size:17px}
 }
-/* Very small phone: the board takes the whole stage */
+/* Less room, such as under a long reply: a tighter board, so the character stays visible above it */
 @container (max-width:719px) and (max-height:380px){
-  #visualCard{top:0;max-height:100cqh;padding:10px 14px}
+  #visualCard{padding:8px 14px}
   #visualCard .visualTable{font-size:15px}
   #visualCard .visualTable :is(th,td){padding:6px 8px 6px 0}
+}
+/* Very small phone: the board takes the whole stage */
+@container (max-width:719px) and (max-height:270px){
+  #visualCard{top:0;max-height:100cqh}
 }
 @media(max-width:680px) and (max-height:640px){
   #said{font-size:16px;line-height:23px;padding:8px 14px;margin-bottom:4px}

@@ -88,8 +88,11 @@ const naturalWorker=fileURLToPath(new URL('./voice/worker.py',import.meta.url))
 export const isNaturalVoiceAvailable=()=>isExecutableSync(naturalPython)&&process.env.ELLIOT_VOICE!=='off'
 
 // “Quoted” phrases in a French line are English.
+// Read by French rules, “Elliot” loses its “t” and “burger” ends in “é”. The French voice gets a spelling that sounds right; the text on screen never changes.
+const FRENCH_SOUNDS=[[/\bElliot\b/g,'Eliotte'],[/burger(?=s?\b)/gi,'beurgueur'],[/\bmanager(?=s?\b)/gi,'manageur'],[/\bleader(?=s?\b)/gi,'lideur'],[/\bstarter(?=s?\b)/gi,'starteur'],[/\bwaiter(?=s?\b)/gi,'ouéteur']]
+const soundFrench=text=>FRENCH_SOUNDS.reduce((t,[word,sound])=>t.replace(word,sound),text)
 export function speechParts(line){
-  return line.split(/(“[^”]+”)/).filter(p=>/[\p{L}\p{N}]/u.test(p)).map(p=>p.startsWith('“')?{lang:'en',text:p.slice(1,-1).trim()}:{lang:'fr',text:p.replace(/^[\s.,;:!?…]+/,'').trim()})
+  return line.split(/(“[^”]+”)/).filter(p=>/[\p{L}\p{N}]/u.test(p)).map(p=>p.startsWith('“')?{lang:'en',text:p.slice(1,-1).trim()}:{lang:'fr',text:soundFrench(p.replace(/^[\s.,;:!?…]+/,'').trim())})
 }
 
 class NaturalSpeaker {
