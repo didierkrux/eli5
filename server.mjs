@@ -510,7 +510,7 @@ function serve(port,opts={}){
           isPassword:given=>!!lock?.isPassword(given)
         }
         const result=learner?await learners.unlock(learner,how):await learners.join({...how,name:data.name})
-        if(!result.learner)return send(result.status,{error:result.error,needCode:!!result.needCode})
+        if(!result.learner)return send(result.status,{error:result.error,needCode:!!result.needCode,needName:!!result.needName})
         const me=result.learner
         res.setHeader('Set-Cookie',learners.cookie(me,away))
         return send(200,{learner:{name:me.name,code:me.code,access:away?me.access:'code'},tutor:(await me.memory.snapshot()).tutor,board:await learners.board({me,owner:!away})})

@@ -105,7 +105,8 @@ test('talking needs the access code or a key that Anthropic accepts',async t=>{
 
   // The same person on another device: name and personal code. The access code is not enough to take over a name.
   assert.equal((await join('aná',{code:''})).status,409)
-  assert.equal((await join('Ana',{ip:'3.3.3.3'})).status,403)
+  assert.equal((await join('Ana',{ip:'3.3.3.3'})).json.needName,true)
+  assert.equal((await join('Ana',{code:'nope',ip:'3.3.3.3'})).status,403)
   const again=await join('Ana',{code:ana.json.learner.code.toLowerCase(),ip:'3.3.3.3'})
   assert.equal(again.cookie,ana.cookie)
 

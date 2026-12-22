@@ -654,3 +654,4 @@ body[data-webcam="true"] canvas {
     border-top: 1px solid var(--border);
   }
 }
+#boardDialog>button+button{margin-top:10px}

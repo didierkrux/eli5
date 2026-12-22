@@ -54,7 +54,8 @@ export function createLearners({boot,onJoined}){
         error.textContent=t(data.error||'Could not join. Try again.')
         // A taken name is recovered with its personal code, which goes in the code field.
         if(r.status===409){const text=error.textContent;useKey(false);codeField.hidden=false;error.textContent=text}
-        if(data.needCode){const field=keyField.hidden?code:key;field.select();field.focus()}
+        if(data.needName){name.select();name.focus()}
+        else if(data.needCode){const field=keyField.hidden?code:key;field.select();field.focus()}
         return
       }
       const isNew=!me
@@ -86,11 +87,14 @@ export function createLearners({boot,onJoined}){
 
   // Leaderboard
   const list=el('ol'), foot=el('p')
+  const change=el('button',{type:'button',textContent:L('Enter an access code','Entrer un code d’accès')})
+  change.onclick=()=>{panel.close();openJoin();useKey(false);code.focus()}
   const shut=el('button',{type:'button',textContent:L('Close','Fermer')})
-  const panel=el('dialog',{id:'boardDialog'},el('h2',{id:'boardTitle',textContent:L('Leaderboard','Classement')}),list,foot,shut)
+  const panel=el('dialog',{id:'boardDialog'},el('h2',{id:'boardTitle',textContent:L('Leaderboard','Classement')}),list,foot,change,shut)
   panel.setAttribute('aria-labelledby','boardTitle')
   shut.onclick=()=>panel.close()
   function drawBoard(){
+    change.hidden=!!boot?.trusted||!me||me.access==='code'
     list.replaceChildren(...board.learners.map(l=>{
       const row=el('li',{className:l.you?'you':''},
         el('div',{className:'boardTop'},el('strong',{textContent:l.name}),l.you?el('small',{textContent:L('you','toi')}):null,el('span',{className:'stars',textContent:`★ ${l.stars}/20`})),

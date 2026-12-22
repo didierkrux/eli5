@@ -17,6 +17,7 @@ const FR={
   'Choose a name of 2 to 20 letters or numbers.':'Choisis un nom de 2 à 20 lettres ou chiffres.',
   'Too many attempts. Try again in 15 minutes.':'Trop d’essais. Réessaie dans 15 minutes.','That code is not right.':'Ce code n’est pas le bon.',
   'That name is already taken. If it is you, enter your personal code.':'Ce nom est déjà pris. Si c’est toi, entre ton code personnel.',
+  'The access code is right, but this name is already taken. Choose another name, or enter your personal code.':'Le code d’accès est bon, mais ce prénom est déjà pris. Choisis-en un autre, ou entre ton code personnel.',
   'Enter the access code, or use your own API key.':'Entre le code d’accès, ou utilise ta propre clé API.',
   'That API key does not look right. It starts with sk-ant-.':'Cette clé API n’a pas la bonne forme. Elle commence par sk-ant-.',
   'Could not check the key with Anthropic. Try again.':'Impossible de vérifier la clé auprès d’Anthropic. Réessaie.',

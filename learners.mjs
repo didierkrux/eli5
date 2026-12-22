@@ -156,8 +156,11 @@ export class Learners {
     const busy={status:409,needCode:true,error:'That name is already taken. If it is you, enter your personal code.'}
     if(taken){
       if(!code)return busy
-      const no=refused(how.checkCode(()=>sameText(tidyCode(code),taken.code)))
+      const theirs=sameText(tidyCode(code),taken.code)
+      const no=refused(how.checkCode(()=>theirs||how.isPassword(code)))
       if(no)return no
+      // The access code opens Elliot, but not someone else's progress.
+      if(!theirs)return {status:409,needName:true,error:'The access code is right, but this name is already taken. Choose another name, or enter your personal code.'}
       taken.seenAt=this.now();await this.save()
       return {status:200,learner:this.scoped(taken)}
     }
