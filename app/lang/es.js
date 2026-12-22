@@ -1,6 +1,6 @@
 // Spanish: what a learner sees, and what a tapped exercise says to Elliot in their name.
 // It covers the course. The owner's tools (?full=1) stay in English.
-export const TITLE='Elliot · Clases de inglés'
+export const TITLE='Elliot · Aprende un idioma hablando'
 export const VOICE='Español'
 const talkAbout=x=>`Tengamos una conversación sencilla en inglés sobre este tema: ${x}. Hazme una sola pregunta a la vez, adaptada a mi nivel.`
 const rolePlay=x=>`Hagamos un juego de rol en inglés: ${x}. Presenta la escena en una frase, luego interpreta tu personaje y háblame.`

@@ -1,5 +1,5 @@
 // French: what a learner sees, and what a tapped exercise says to Elliot in their name.
-export const TITLE='Elliot · Cours d’anglais'
+export const TITLE='Elliot · Apprends une langue en parlant'
 export const VOICE='Français'
 const talkAbout=x=>`Faisons une conversation simple en anglais sur ce thème : ${x}. Pose-moi une seule question à la fois, adaptée à mon niveau.`
 const rolePlay=x=>`Faisons un jeu de rôle en anglais : ${x}. Plante le décor en une phrase, puis joue ton personnage et parle-moi.`
@@ -124,7 +124,7 @@ export const TEXT={
   // Footer
   'Getting ready…':'Préparation…','Microphone level':'Niveau du micro','Done':'Terminé','Interrupt':'Interrompre','AI Brain':'IA','Message':'Message','Talk':'Parler','End':'Terminer','Send message':'Envoyer le message','Quick actions':'Actions rapides',
   'Start voice-first conversation (click to talk)':'Démarrer une conversation vocale (cliquez pour parler)','Start voice conversation':'Démarrer une conversation vocale','Send this message and turn off the mic':'Envoyer ce message et couper le micro','End voice conversation and keep chat':'Terminer la conversation vocale et garder la discussion',
-  'Read aloud':'Lire à voix haute','Read your text aloud, or play a sample':'Lire votre texte à voix haute, ou un exemple','Wave':'Saluer','Celebrate':'Célébrer','Shrug':'Hausser les épaules','Teach a trick':'Apprendre un tour','English lesson':'Cours d’anglais','End English lesson':'Terminer le cours','Learn English with explanations in French':'Apprendre l’anglais avec des explications en français','Language the microphone listens for during the lesson':'Langue écoutée par le micro pendant le cours','Mic: automatic':'Micro : automatique','Mic: French':'Micro : français','Mic: English':'Micro : anglais','English lesson ended.':'Cours d’anglais terminé.','Ring bell':'Sonner la cloche','Stop':'Stop',
+  'Read aloud':'Lire à voix haute','Read your text aloud, or play a sample':'Lire votre texte à voix haute, ou un exemple','Wave':'Saluer','Celebrate':'Célébrer','Shrug':'Hausser les épaules','Teach a trick':'Apprendre un tour','English lesson':'Cours d’anglais','End English lesson':'Terminer le cours','Learn English with explanations in your language':'Apprendre l’anglais avec des explications dans ta langue','Language the microphone listens for during the lesson':'Langue écoutée par le micro pendant le cours','Mic: automatic':'Micro : automatique','Mic: French':'Micro : français','Mic: English':'Micro : anglais','English lesson ended.':'Cours d’anglais terminé.','Ring bell':'Sonner la cloche','Stop':'Stop',
   'Stop playback or save unfinished speech as a draft. Sent questions stay in Chat.':'Arrêter la lecture ou garder la parole en brouillon. Les questions envoyées restent dans la discussion.',
   // Moves
   'Walk left':'Marcher à gauche','Walk right':'Marcher à droite','Walk home':'Revenir au centre','Walk to desk':'Marcher vers l’écran','Run left':'Courir à gauche','Run right':'Courir à droite','Run home':'Courir au centre','Run to desk':'Courir vers l’écran',

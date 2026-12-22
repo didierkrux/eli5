@@ -1,9 +1,9 @@
 {
   "id": "/",
-  "name": "Elliot · Cours d’anglais",
+  "name": "Elliot · Learn a language",
   "short_name": "Elliot",
-  "description": "Apprends l’anglais en parlant.",
-  "lang": "fr",
+  "description": "Learn a language by talking.",
+  "lang": "en",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

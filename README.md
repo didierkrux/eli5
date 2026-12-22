@@ -1,8 +1,15 @@
 # Elliot
 
-![Elliot, an elephant Meebit who teaches English to French and Spanish speakers](app/icons/social-card.png)
+![Elliot, an elephant Meebit who teaches languages out loud](app/icons/social-card.png)
 
-**Elliot** is a voice-only English teacher for French and Spanish speakers, played by an elephant Meebit. Tap an exercise, hold the button to speak, release to send. He explains in French or Spanish, reads English phrases in an English voice, corrects your sentences and shows words and grammar on a board. It works on a phone and installs as an app: see [English Lessons on Your Phone](#english-lessons-on-your-phone).
+**Elliot** helps you learn a language by talking. He is a voice-only teacher played by an elephant Meebit: tap an exercise, hold the button to speak, release to send. He explains in your own language, reads the phrases you are learning in a native voice, corrects your sentences and shows words and grammar on a board. It works on a phone and installs as an app: see [Language Lessons on Your Phone](#language-lessons-on-your-phone).
+
+| | Available now |
+| --- | --- |
+| **Language you learn** | English |
+| **Language Elliot explains in** | French, Spanish |
+
+More explanation languages can be added one file at a time: see [Languages](#languages). Teaching a language other than English is not built yet.
 
 It is built on MeebCo's open-source [Walter](https://github.com/MeebCo/walter-public), an interactive 3D Meebit interface. Add `?full=1` to the address for all of Walter's tools, which the rest of this README describes.
 
@@ -164,9 +171,9 @@ This is an early, hackable setup we built so a 3D Meebit can join a live Google 
 
 ---
 
-## English Lessons on Your Phone
+## Language Lessons on Your Phone
 
-The page is a voice-only English course for French and Spanish speakers: tap an exercise, hold the button to speak, release to send. Add `?full=1` to the address to get every tool and setting back.
+The page is a voice-only language course: tap an exercise, hold the button to speak, release to send. Add `?full=1` to the address to get every tool and setting back.
 
 To use it away from your desk, this Mac stays the server and a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) gives it an `https` address, which phones require for the microphone. Claude (through the signed-in Claude Code CLI), the voices and speech recognition all keep running on the Mac.
 
@@ -205,14 +212,23 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
 - **Leaderboard:** anyone with the address can see learners' names, skill levels, number of spoken answers and days. Remembered facts and conversations are not shown.
 - **Another device:** enter the same name and the personal code shown under **Leaderboard**. With an API key, enter the key again there.
 - **Token use:** each reply's token count is saved under `usage` in `work/turns.jsonl`.
-- **Language:** each learner picks French or Spanish on the home screen or when entering their name. The first visit follows the browser's language, and the choice is remembered on that device. Speech in Spanish works best after running `npm run build:macos` again, which rebuilds the speech helper. To add a language, copy `app/lang/es.js` (screen text and exercises) and `languages/es.mjs` (teaching rules and voice), then list them in `app/i18n.js`, `app/changelog.js`, `app/listen.js`, `listen.mjs` and `speech.mjs`.
 - **Versions:** the home screen shows the version and what changed. For a new version, add it at the top of `app/changelog.js` and set the same number in `package.json`.
 - **Removing someone:** open the leaderboard on the Mac itself and choose **Remove**.
 - **Recorded text:** `work/turns.jsonl` on the Mac keeps what learners say, as text, until you delete it.
 
+### Languages
+
+Each learner picks the language Elliot explains in, on the home screen or when entering their name. The first visit follows the browser's language, and the choice is remembered on that device. After an update that adds a language, run `npm run build:macos` again so the speech helper recognises it better.
+
+To add an explanation language:
+
+1. Copy `app/lang/es.js` (screen text and exercises) and `languages/es.mjs` (teaching rules, typical mistakes, voice and pronunciation), and translate them.
+2. List the new language in `app/i18n.js`, `app/main.js` (`Mic:` labels), `app/listen.js`, `listen.mjs` and `speech.mjs`.
+3. Add its lines to `app/changelog.js`, then run `npm test`.
+
 ### A Natural Voice
 
-By default Elliot uses the voices built into macOS. For a much more natural voice that speaks French, Spanish and English, run this once and restart (needs Python 3.10+ and about 600 MB in `work/voice`):
+By default Elliot uses the voices built into macOS. For a much more natural voice that speaks every language of the course, run this once and restart (needs Python 3.10+ and about 600 MB in `work/voice`):
 
 ```bash
 npm run build:voice

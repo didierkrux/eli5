@@ -1,5 +1,9 @@
 // What learners see under “What's new”, newest first. The first version must match package.json.
 export const CHANGELOG=[
+  {version:'1.6.1',date:'2026-12-22',
+    en:['Elliot is presented as a language teacher, whatever language you speak.'],
+    fr:['Elliot est présenté comme un professeur de langue, quelle que soit la tienne.'],
+    es:['Elliot se presenta como profesor de idiomas, hables el idioma que hables.']},
   {version:'1.6.0',date:'2026-12-22',
     en:['Spanish speakers can learn English too: choose “Español” when you enter your name or on the home screen.'],
     fr:['Les hispanophones peuvent aussi apprendre l’anglais : choisis « Español » en entrant ton nom ou sur l’accueil.'],
