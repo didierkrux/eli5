@@ -1,6 +1,6 @@
 import {transcribe,isServerSttAvailable} from './listen.mjs'
 import {createBridge} from './bridge.mjs'
-import {voice,listVoices,warmupVoice,shutdownVoice,isServerTtsAvailable,estimateCues,playToDevice,stopDevicePlayback,isPlayDeviceAvailable} from './speech.mjs'
+import {voice,listVoices,warmupVoice,shutdownVoice,isServerTtsAvailable,estimateCues,playToDevice,stopDevicePlayback,isPlayDeviceAvailable,voiceStatus} from './speech.mjs'
 import {inspectMeetEnv,dialGoogleMeet,oneClickJoinMeeting} from './meet.mjs'
 import {MemoryStore} from './memory.mjs'
 import {WatcherManager} from './watchers.mjs'
@@ -337,7 +337,7 @@ function serve(port,opts={}){
         if(pathname==='/voice-ready'){
           if(customTranscribe)return send(200,{pcm16:true,provider:'custom',browserFallback:true})
           const pcm16=await isServerSttAvailable()
-          return send(200,{pcm16,browserFallback:true})
+          return send(200,{pcm16,browserFallback:true,lastVoice:voiceStatus()})
         }
         // Read each time: an update can replace the page files without a restart.
         if(pathname==='/version')return send(200,{version:JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8')).version})

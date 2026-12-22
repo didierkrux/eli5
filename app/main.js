@@ -3,7 +3,7 @@ import {microphone} from './listen.js'
 import {initChat,ask,activeBrain,brainLabel,cancel,connection,muted,message,isReviewing,currentStep,updateBrainStatus,resetBrainSessions,setSpeakerName,forgetChat} from './chat.js'
 import {createLearners} from './learners.js'
 import {initNews} from './news.js'
-import {unlock,prepare,setVoice,setOutputDevice,getOutputInfo} from './mouth.js'
+import {unlock,prepare,microphoneOpened,setVoice,setOutputDevice,getOutputInfo} from './mouth.js'
 import {stage} from './stage.js'
 import {labels,valid} from './actions.js'
 import {renderVisual} from './visuals.js'
@@ -784,6 +784,7 @@ async function init(){
     ready:()=>!['planning','preparing','acting'].includes(outcome),
     onMeetingLog:appendMeetLog,
     onStreamReady:()=>{
+      microphoneOpened()
       if($('#meetModeToggle')?.checked)refreshAudioDevices(true)
     }
   })

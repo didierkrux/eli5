@@ -229,9 +229,18 @@ class FastSpeaker {
 }
 
 const fastSpeaker=new FastSpeaker()
+// What the last spoken line came from and how loud it was, to tell a silent server from a silent phone. Never the words.
+let lastVoice=null
+export const voiceStatus=()=>lastVoice
+const loudness=pcm=>{let peak=0;for(let i=0;i+1<pcm.length;i+=2)peak=Math.max(peak,Math.abs(pcm.readInt16LE(i)));return Number((peak/32768).toFixed(2))}
+function heard(engine,pcm,since){
+  const level=loudness(pcm)
+  lastVoice={engine,level,seconds:Number(((Date.now()-since)/1000).toFixed(1)),at:new Date().toISOString()}
+  return level>.01
+}
 export function warmupVoice(){
-  if(isNaturalVoiceAvailable())naturalSpeaker.ensure()
-  else if(process.platform==='darwin')fastSpeaker.ensure().catch(()=>{})
+  if(process.platform==='darwin')voice('Bonjour !','Français').catch(()=>{})
+  else if(isNaturalVoiceAvailable())naturalSpeaker.ensure()
 }
 export function shutdownVoice(){naturalSpeaker.reset();fastSpeaker.close();stopDevicePlayback()}
 
@@ -443,11 +452,12 @@ export async function voice(line,speaker='Daniel',{lipSync='fast'}={}){
   const cleanLine=String(line||'').replace(/[\[\]\x00-\x1f]/g,' ').trim()
   // Some models write straight quotes instead of curly ones.
   const quoted=cleanLine.replace(/"([^"]+)"/g,'“$1”')
-  const auto=LANGUAGES.find(l=>l.voice===speaker)
+  const auto=LANGUAGES.find(l=>l.voice===speaker), since=Date.now()
   if(auto){
     try{
       const spoken=await naturalSpeaker.speak(speechParts(quoted,auto))
-      if(spoken?.pcm.length){
+      // A silent clip counts as a failure, so the voices built into macOS take over.
+      if(spoken?.pcm.length&&heard('natural',spoken.pcm,since)){
         const wav=pcm16ToWav(spoken.pcm,spoken.sampleRate,1), mouthCues=fastMouthCues(wav)
         return {audio:wav.toString('base64'),mouthCues,cues:mouthCues,voice:speaker}
       }
@@ -468,7 +478,7 @@ export async function voice(line,speaker='Daniel',{lipSync='fast'}={}){
   if(lipSync!=='rhubarb'||!rhubarbBin){
     try{
       const fast=await fastSpeaker.speak(cleanLine,chosen)
-      if(fast&&fast.pcm.length>0){
+      if(fast&&fast.pcm.length>0&&heard('macos',fast.pcm,since)){
         const wavBytes=pcm16ToWav(fast.pcm,fast.sampleRate,1)
         const mouthCues=fastMouthCues(wavBytes)
         return {audio:wavBytes.toString('base64'),mouthCues,cues:mouthCues,voice:chosen}
@@ -485,6 +495,7 @@ export async function voice(line,speaker='Daniel',{lipSync='fast'}={}){
     task.child.stdin.end(cleanLine)
     await task
     const wavBytes=await readFile(wav)
+    heard('say',wavPcm(wavBytes).pcm,since)
     let mouthCues
     if(lipSync==='rhubarb'&&rhubarbBin){
       try{

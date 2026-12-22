@@ -1,5 +1,9 @@
 // What learners see under “What's new”, newest first. The first version must match package.json.
 export const CHANGELOG=[
+  {version:'1.6.4',date:'2026-12-22',
+    en:['On iPhone and Safari, Elliot’s voice comes back after the microphone opens, even in silent mode.'],
+    fr:['Sur iPhone et Safari, la voix d’Elliot revient après l’ouverture du micro, même en mode silencieux.'],
+    es:['En iPhone y Safari, la voz de Elliot vuelve después de abrir el micrófono, incluso en modo silencio.']},
   {version:'1.6.3',date:'2026-12-22',
     en:['Elliot pronounces “faim” properly in French.'],
     fr:['Elliot prononce bien le mot « faim ».'],

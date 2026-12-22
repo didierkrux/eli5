@@ -168,17 +168,54 @@ export async function setOutputDevice(deviceId='',deviceLabel='',{preferCoreAudi
   return false
 }
 
+// iPhone and Safari: opening the microphone can leave the sound output interrupted, or running but silent.
+const session=typeof navigator!=='undefined'?navigator.audioSession:null
+let outputStale=false
+export function microphoneOpened(){if(session)outputStale=true}
+
+function createOutput(){
+  const context=new AudioContext(), gain=context.createGain()
+  gain.gain.value=1.0
+  gain.connect(context.destination)
+  return {context,gain}
+}
+// Safari may leave resume() unanswered, so never wait on it for long.
+async function wake(context){
+  if(context.state!=='running')await Promise.race([context.resume().catch(()=>{}),new Promise(r=>setTimeout(r,700))])
+}
+async function isAlive(context){
+  await wake(context)
+  if(context.state!=='running')return false
+  const before=context.currentTime
+  await new Promise(r=>setTimeout(r,150))
+  return context.currentTime>before
+}
+// Called before each reply, when nothing is playing. While the microphone is open, Safari lets a new output start without a tap.
+async function refreshOutput(){
+  if(!session||!audio||sinkMode!=='default')return
+  // Speaking while the microphone opens would be cut off.
+  for(let i=0;i<80&&document.body.dataset.mic==='opening';i++)await new Promise(r=>setTimeout(r,100))
+  if(!outputStale&&await isAlive(audio))return
+  const next=createOutput()
+  if(!await isAlive(next.context)){next.context.close().catch(()=>{});return}
+  const old=audio
+  audio=next.context;masterGain=next.gain;outputStale=false
+  // A clip may still be decoding on the old one.
+  setTimeout(()=>old.close().catch(()=>{}),5000)
+}
+
 export async function unlock(){
+  // Keeps Elliot on the loudspeaker beside the microphone, and audible when the phone's silent switch is on.
+  if(session&&document.body.classList.contains('learn')&&session.type!=='play-and-record')try{session.type='play-and-record'}catch{}
   if(!audio&&typeof AudioContext!=='undefined'){
-    audio=new AudioContext()
-    masterGain=audio.createGain()
-    masterGain.gain.value=1.0
-    masterGain.connect(audio.destination)
+    const output=createOutput()
+    audio=output.context;masterGain=output.gain
     if(outputSinkId){
       setOutputDevice(outputSinkId).catch(()=>{})
     }
   }
-  if(audio&&audio.state==='suspended'){try{await audio.resume()}catch{}}
+  // Besides “suspended”, iPhones report “interrupted”.
+  if(audio&&audio.state!=='closed')await wake(audio)
   if(sinkMode==='element'&&sinkEl&&sinkEl.paused){
     sinkEl.play().catch(()=>{})
   }
@@ -335,6 +372,7 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
   const parts=splitLine(line)
   const firstText=parts.shift()
   if(!firstText)return null
+  const output=refreshOutput().catch(()=>{})
   let first=null
   if(preloaded?.decoded&&preloaded.text&&preloaded.text.trim()===firstText.trim()){
     first=await preloaded.decoded.catch(()=>null)
@@ -344,6 +382,7 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
     const cues=parts.length?estimateFallbackCues(line):(first.mouthCues||estimateFallbackCues(line))
     return createBrowserSpeechPlayer(line,cues,speaker)
   }
+  await output
   if(!audio||audio.state!=='running'){
     if(typeof window!=='undefined'&&'speechSynthesis' in window&&typeof SpeechSynthesisUtterance==='function'){
       return createBrowserSpeechPlayer(line,estimateFallbackCues(line),speaker)
