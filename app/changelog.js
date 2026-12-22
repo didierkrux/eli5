@@ -1,5 +1,9 @@
 // What learners see under “What's new”, newest first. The first version must match package.json.
 export const CHANGELOG=[
+  {version:'1.6.5',date:'2026-12-22',
+    en:['The first time, Elliot waits until you have allowed the microphone, and the app no longer gets stuck afterwards.'],
+    fr:['La première fois, Elliot attend que tu autorises le micro, et l’appli ne reste plus bloquée ensuite.'],
+    es:['La primera vez, Elliot espera a que permitas el micrófono, y la app ya no se queda bloqueada después.']},
   {version:'1.6.4',date:'2026-12-22',
     en:['On iPhone and Safari, Elliot’s voice comes back after the microphone opens, even in silent mode.'],
     fr:['Sur iPhone et Safari, la voix d’Elliot revient après l’ouverture du micro, même en mode silencieux.'],

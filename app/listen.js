@@ -354,6 +354,10 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
         clip=new Int16Array(lastFrames.length*512)
         lastFrames.forEach((frame,i)=>clip.set(frame,i*512))
       }
+      else{
+        // The button was held but no sound came in: the microphone is stuck, so open it again.
+        end();notice(textLabels.missed);start();return
+      }
     }else clip=gate.take()
     if(!clip)return
     stream.getAudioTracks()[0].enabled=false
@@ -548,6 +552,12 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
       }
       if(current!==epoch){device.getTracks().forEach(t=>t.stop());return}
       stream=device
+      // On iPhone, the permission question can stop the audio engine for good. A new one may start, now that the microphone is open.
+      if(navigator.audioSession&&ctx.state!=='running'){
+        await Promise.race([ctx.resume().catch(()=>{}),new Promise(r=>setTimeout(r,700))])
+        if(current!==epoch){device.getTracks().forEach(t=>t.stop());return}
+        if(ctx.state!=='running'){ctx.close().catch(()=>{});ctx=new AudioContext();ctx.resume().catch(()=>{})}
+      }
       streamDeviceId=inputDeviceId
       streamMeetingMode=meetingMode
       const track=stream.getAudioTracks()[0]

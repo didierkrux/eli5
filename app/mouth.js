@@ -172,6 +172,11 @@ export async function setOutputDevice(deviceId='',deviceLabel='',{preferCoreAudi
 const session=typeof navigator!=='undefined'?navigator.audioSession:null
 let outputStale=false
 export function microphoneOpened(){if(session)outputStale=true}
+const pauseFor=ms=>new Promise(r=>setTimeout(r,ms))
+// Elliot waits for the answer to the microphone question: iPhones silence a page while they ask it.
+async function microphoneSettled(){
+  for(let i=0;i<600&&document.body.dataset.mic==='opening';i++)await pauseFor(100)
+}
 
 function createOutput(){
   const context=new AudioContext(), gain=context.createGain()
@@ -181,20 +186,19 @@ function createOutput(){
 }
 // Safari may leave resume() unanswered, so never wait on it for long.
 async function wake(context){
-  if(context.state!=='running')await Promise.race([context.resume().catch(()=>{}),new Promise(r=>setTimeout(r,700))])
+  if(context.state!=='running')await Promise.race([context.resume().catch(()=>{}),pauseFor(700)])
 }
 async function isAlive(context){
   await wake(context)
   if(context.state!=='running')return false
   const before=context.currentTime
-  await new Promise(r=>setTimeout(r,150))
+  await pauseFor(150)
   return context.currentTime>before
 }
 // Called before each reply, when nothing is playing. While the microphone is open, Safari lets a new output start without a tap.
 async function refreshOutput(){
   if(!session||!audio||sinkMode!=='default')return
-  // Speaking while the microphone opens would be cut off.
-  for(let i=0;i<80&&document.body.dataset.mic==='opening';i++)await new Promise(r=>setTimeout(r,100))
+  await microphoneSettled()
   if(!outputStale&&await isAlive(audio))return
   const next=createOutput()
   if(!await isAlive(next.context)){next.context.close().catch(()=>{});return}
@@ -429,7 +433,7 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
       }finally{ready=true}
     }
     queue()
-    let stoppedAt=null
+    let stoppedAt=null, lastClock=-1, movedAt=performance.now()
     function spokenSoFar(){
       const now=stoppedAt??audio.currentTime
       const heard=[]
@@ -450,6 +454,10 @@ export async function prepare(line,onError,speaker=currentVoice,preloaded=null){
       cue(){
         const now=audio.currentTime
         if(ready&&now>end+.12)return null
+        // If the phone cuts the sound (a call, a system question), finish the line instead of waiting for ever.
+        if(now!==lastClock){lastClock=now;movedAt=performance.now()}
+        else if(performance.now()-movedAt>3000)return null
+        else if(audio.state!=='running')audio.resume().catch(()=>{})
         const clip=clips.find(c=>now>=c.start&&now<c.end)
         if(!clip)return 'X'
         const t=now-clip.start

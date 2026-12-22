@@ -477,7 +477,8 @@ function drawTalk(){
 const SHORT_TAP_MS=300
 let holdStarted=0,holdTimer=null
 function holdTalk(){
-  if(holdStarted)return
+  // The permission question can swallow the release, so a new press replaces the old one.
+  if(holdStarted){holdStarted=0;clearTimeout(holdTimer);holdTimer=null;mic.letGo(true)}
   unlock()
   holdStarted=performance.now()
   if(talkState==='thinking'){
@@ -850,7 +851,7 @@ async function init(){
     lessonGroup=null;openHome(true)
   }
   const talk=$('#micButton')
-  talk.onpointerdown=e=>{if(e.button)return;e.preventDefault();talk.setPointerCapture(e.pointerId);holdTalk()}
+  talk.onpointerdown=e=>{if(e.button||!e.isPrimary)return;e.preventDefault();talk.setPointerCapture(e.pointerId);holdTalk()}
   talk.onpointerup=talk.onpointercancel=talk.onlostpointercapture=releaseTalk
   talk.oncontextmenu=e=>e.preventDefault()
   // On a computer, the space bar works like the button.
