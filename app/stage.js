@@ -3,6 +3,7 @@ import * as T from './vendor/three/build/three.module.min.js'
 import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from './vendor/three/addons/libs/meshopt_decoder.module.js'
 import {bodyType,buildClips} from './runtime/retarget.js'
+import {t} from './i18n.js'
 import {places} from './actions.js'
 
 const V=T.Vector3
@@ -84,7 +85,8 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
   // Right prop: Interactive Voxel Bell & Trophy Beacon (slot 'red')
   function buildBeacon(x){
     const group=new T.Group()
-    group.position.x=x;scene.add(group);shadow(x,1.25,.95)
+    group.position.x=x;scene.add(group)
+    const floorShadow=shadow(x,1.25,.95)
     function block(w,h,d,y,tint,px=0,pz=0){
       const m=new T.Mesh(cube,new T.MeshStandardMaterial({color:tint,roughness:.62}))
       m.scale.set(w,h,d);m.position.set(px,y,pz);m.castShadow=true;m.receiveShadow=true;group.add(m);return m
@@ -100,7 +102,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
     point.position.set(-.25,1.02,.3);group.add(point)
     let onState=false
     lamps.red={
-      group,point,
+      group,point,floorShadow,
       set(on){
         onState=!!on
         point.intensity=on?2.2:0
@@ -133,7 +135,8 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
   const desk=new T.Group()
   desk.position.set(deskX,0,deskZ)
   desk.rotation.y=.22
-  if(props){scene.add(desk);shadow(deskX,1.35,.88,deskZ)}
+  let deskShadow=null
+  if(props){scene.add(desk);deskShadow=shadow(deskX,1.35,.88,deskZ)}
   function deskBlock(w,h,d,y,tint,z=0){
     const m=new T.Mesh(cube,new T.MeshStandardMaterial({color:tint,roughness:.76}))
     m.scale.set(w,h,d);m.position.set(0,y,z);m.castShadow=true;m.receiveShadow=true;desk.add(m);return m
@@ -212,7 +215,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
       sctx.fillStyle=accent
       sctx.fillRect(42,34,20,20)
       sctx.font='700 26px ui-monospace, SFMono-Regular, monospace'
-      sctx.fillText((visual.kind||'chart').toUpperCase()+(tutor?.active?' · SOCRATIC TUTOR':''),76,54)
+      sctx.fillText(t((visual.kind||'chart').toUpperCase())+(tutor?.active?' · '+t('SOCRATIC TUTOR'):''),76,54)
       sctx.fillStyle='#f8fafc'
       sctx.font='700 38px -apple-system, BlinkMacSystemFont, sans-serif'
       sctx.fillText((visual.title||'').slice(0,44),42,108)
@@ -329,14 +332,14 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
       sctx.fillStyle='#5e6bff'
       sctx.fillRect(42,34,20,20)
       sctx.font='700 24px ui-monospace, SFMono-Regular, monospace'
-      sctx.fillText('SOCRATIC TUTOR · '+label,76,53)
+      sctx.fillText(t('SOCRATIC TUTOR')+' · '+label,76,53)
       sctx.fillStyle='#2dd4bf'
       sctx.textAlign='right'
-      sctx.fillText(skills.length?`MASTERY ${pct}%`:'LIVE SESSION',W-42,53)
+      sctx.fillText(t(skills.length?`MASTERY ${pct}%`:'LIVE SESSION'),W-42,53)
       sctx.textAlign='left'
       sctx.fillStyle='#f8fafc'
       sctx.font='700 40px -apple-system, BlinkMacSystemFont, sans-serif'
-      sctx.fillText((tutor.topic||`Ask ${speaker} to teach or quiz you`).slice(0,40),42,108)
+      sctx.fillText((tutor.topic||t(`Ask ${speaker} to teach or quiz you`)).slice(0,40),42,108)
       sctx.fillStyle='rgba(255,255,255,0.14)'
       sctx.fillRect(42,126,W-84,3)
 
@@ -371,7 +374,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
         if(discussion.question&&cursorY<430){
           sctx.fillStyle='#94a3b8'
           sctx.font='600 22px ui-monospace, monospace'
-          cursorY=wrapText('YOU: '+discussion.question,42,cursorY+18,W-84,30,2)+10
+          cursorY=wrapText(t('YOU')+': '+discussion.question,42,cursorY+18,W-84,30,2)+10
         }
         if(discussion.reply&&cursorY<590){
           sctx.fillStyle='#f8fafc'
@@ -390,14 +393,14 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
       sctx.fillStyle=accent
       sctx.fillRect(42,34,20,20)
       sctx.font='700 25px ui-monospace, SFMono-Regular, monospace'
-      sctx.fillText(label+' · LIVE DISCUSSION',76,54)
+      sctx.fillText(label+' · '+t('LIVE DISCUSSION'),76,54)
       sctx.fillStyle='rgba(255,255,255,0.14)'
       sctx.fillRect(42,78,W-84,3)
       let y=126
       if(discussion.question){
         sctx.fillStyle='#94a3b8'
         sctx.font='700 22px ui-monospace, monospace'
-        sctx.fillText('TOPIC / QUESTION',42,y)
+        sctx.fillText(t('TOPIC / QUESTION'),42,y)
         y+=38
         sctx.fillStyle='#e2e8f0'
         sctx.font='600 30px -apple-system, BlinkMacSystemFont, sans-serif'
@@ -429,18 +432,31 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
     sctx.fillRect(44,104,W-88,4)
     sctx.fillStyle='#cbd5e1'
     sctx.font='600 34px ui-monospace, SFMono-Regular, monospace'
-    sctx.fillText('> '+(project||speaker).slice(0,30),44,178)
+    sctx.fillText('> '+(tutor?.active?t(project||speaker):project||speaker).slice(0,30),44,178)
     sctx.fillStyle='#f8fafc'
     sctx.font='700 76px -apple-system, BlinkMacSystemFont, sans-serif'
-    sctx.fillText(status.slice(0,16),44,324)
+    sctx.fillText(t(status).slice(0,16),44,324)
     sctx.fillStyle=alert?'#ff9d94':'#8fa3b5'
     sctx.font='600 32px ui-monospace, SFMono-Regular, monospace'
-    sctx.fillText(watcherText.slice(0,34),44,442)
+    sctx.fillText(t(watcherText).slice(0,34),44,442)
     sctx.fillStyle=accent
     sctx.fillRect(44,548,alert?W-88:420,14)
     screenTex.needsUpdate=true
     deskLight.color.set(accent)
     deskLight.intensity=alert?1.25:.45
+  }
+
+  // 'room' shows the whole set. 'side' frames the character next to a page panel (or under it on a
+  // narrow stage) and 'center' frames them alone; both hide the 3D props.
+  const PRESENT_FROM=3.2
+  let layout='room', present=0
+  const frameBox={x:.5,y:.5,w:1,h:1}
+  function setLayout(name){
+    layout=name
+    const room=layout==='room'
+    desk.visible=room
+    if(deskShadow)deskShadow.visible=room
+    if(lamps.red)lamps.red.group.visible=lamps.red.floorShadow.visible=room
   }
 
   function setDeskDisplay(next){
@@ -452,7 +468,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
   scene.add(actor)
   const contact=shadow(0,.86,.58)
 
-  let model,mixer,clips,info,actions,setShape,head,chest,arms,active,swapPop=0
+  let model,mixer,clips,info,actions,setShape,head,chest,arms,trunk=[],presented=null,talkTurn=false,active,swapPop=0
   let currentProfile=initialProfile
 
   const state={x:0,blue:false,red:false,facing:'viewer',current:null,speaking:false,mouth:'X',mood:'neutral',bodyId:initialId,webcam:false}
@@ -474,7 +490,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
     model=loaded;clips=built.clips;info=built.info;setShape=nextShape
     mixer=new T.AnimationMixer(model)
     actions=Object.fromEntries(Object.entries(clips).map(([k,v])=>[k,mixer.clipAction(v)]))
-    actions.greet.setLoop(T.LoopOnce,1);actions.greet.clampWhenFinished=true
+    for(const once of ['greet','present'])if(actions[once]){actions[once].setLoop(T.LoopOnce,1);actions[once].clampWhenFinished=true}
     active=null
     play('idle');mixer.update(0)
 
@@ -487,6 +503,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
     actor.add(model)
     head=model.getObjectByName('head')
     chest=model.getObjectByName('spine_03')
+    trunk=[model.getObjectByName('trunk_01'),model.getObjectByName('trunk_02')]
     arms=[model.getObjectByName('upperarm_r'),model.getObjectByName('upperarm_l')]
     adjusted.clear()
     swapPop=1
@@ -519,9 +536,9 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight
     renderer.setSize(w,h,false)
-    const wide=framing==='full'?Math.max(2.1,2.65*w/h):Math.max(5.9,2.78*w/h)
+    const wide=framing==='full'?Math.max(2.1,2.65*w/h):Math.max(5.9,3.2*w/h)
     camera.left=-wide/2;camera.right=wide/2;camera.top=wide*h/w/2;camera.bottom=-camera.top
-    camera.position.set(0,framing==='full'?2.4:3.25,10);camera.lookAt(0,framing==='full'?.98:.87,0);camera.updateProjectionMatrix()
+    camera.position.set(0,framing==='full'?2.4:3.25,10);camera.lookAt(0,framing==='full'?.98:.99,0);camera.updateProjectionMatrix()
   }
   new ResizeObserver(resize).observe(canvas);resize()
 
@@ -532,8 +549,9 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
     const p=ray.ray.intersectPlane(new T.Plane(new V(0,0,1),0),new V())
     if(p){
       if(Math.abs(p.x-actor.position.x)<.42 && p.y>-.05 && p.y<2.15)return 'actor'
-      if(props&&Math.abs(p.x-2.25)<.37 && p.y>-.06 && p.y<1.24)return 'red'
+      if(props&&layout==='room'&&Math.abs(p.x-2.25)<.37 && p.y>-.06 && p.y<1.24)return 'red'
     }
+    if(layout!=='room')return
     if(props){
       const pDesk=ray.ray.intersectPlane(new T.Plane(new V(0,0,1),-deskZ),new V())
       if(pDesk && Math.abs(pDesk.x-deskX)<1.04 && pDesk.y>.66 && pDesk.y<1.98)return 'desk'
@@ -602,7 +620,8 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
     side=lower.includes('blue')?'blue':lower.includes('red')?'red':lower.includes('desk')?'desk':'viewer'
     dest=places[side==='blue'?'Blue':side==='red'?'Red':side==='desk'?'Desk':'Center']
     travel=move.startsWith('run')?'run':'walk'
-    if(move==='speak' && pace && sound?.duration>1.25){
+    // A teacher faces the learner instead of strolling around.
+    if(move==='speak' && pace && layout==='room' && sound?.duration>1.25){
       const boardActive=Boolean(deskMeta.visual||deskMeta.tutor?.active)
       const minX=boardActive?.15:-1.4, maxX=1.35
       if(Math.abs(state.x-(minX+maxX)/2)>.3)direction=-Math.sign(state.x-(minX+maxX)/2)
@@ -617,7 +636,15 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
   function pose(){
     phase='pose';elapsed=0
     face(/^(face|red|walkDesk|runDesk)/.test(job)?side:'viewer')
-    play(job==='speak'&&voice?'chat':'idle')
+    if(job==='speak'&&voice){
+      // Point out something new on the board first, then alternate the two talking gestures.
+      const showing=layout!=='room'&&deskMeta.visual&&deskMeta.visual!==presented
+      presented=deskMeta.visual||null
+      talkTurn=!talkTurn
+      play(showing&&actions.present?'present':talkTurn||!actions.chat2?'chat':'chat2',true)
+      // The motion waits about four seconds before the arm goes up, too long for a short sentence.
+      if(active===actions.present)active.time=PRESENT_FROM
+    }else play('idle')
   }
 
   function endVoice(){
@@ -678,6 +705,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
       elapsed+=dt
     }
 
+    if(active&&active===actions.present&&active.time>=clips.present.duration)play(voice?'chat':'idle')
     restoreAdjusted()
     mixer.update(dt)
 
@@ -754,6 +782,14 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
         adjust(chest,axisX,.06)
         adjust(head,axisX,.04*Math.sin(voiceTime*7.5))
       }
+    }
+
+    // An elephant's trunk hides the mouth, so it moves with the words instead.
+    if(trunk[0]){
+      const lift=job==='celebrate'||job==='wave'?.9*Math.sin(Math.min(1,elapsed/1.15)*Math.PI):0
+      adjust(trunk[0],axisX,-(.05+.03*Math.sin(clock*1.3)+.32*smoothOpen+lift))
+      adjust(trunk[1],axisX,-(.06+.04*Math.sin(clock*1.3-.7)+.5*smoothOpen+lift))
+      adjust(trunk[0],axisZ,.05*Math.sin(clock*.9))
     }
 
     actor.position.x=contact.position.x=state.x
@@ -838,13 +874,26 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
       closeup+=T.MathUtils.clamp(closer-closeup,-dt*3.0,dt*3.6)
       const z=closeup*closeup*(3-2*closeup)
       camera.zoom=1+z*(Math.min(height/2.22,width/1.78)-1)
-      const y=.87+.04*z,x=state.x*z
-      camera.position.set(x,y+2.38*(1-z)+.76*z,10)
+      present+=T.MathUtils.clamp((layout!=='room'?1:0)-present,-dt*3,dt*3)
+      const p=present*present*(3-2*present)
+      let y=.99-.08*z,x=state.x*z,lift=2.38*(1-z)+.76*z
+      if(p>0){
+        const stacked=canvas.clientWidth<720
+        const target=layout==='center'?{x:.5,y:.5,w:1,h:1}:stacked?{x:.5,y:.16,w:1,h:.31}:{x:.82,y:.5,w:.36,h:1}
+        const box=frameBox, ease=p<.05?1:1-Math.exp(-dt*9)
+        for(const k in target)box[k]+=(target[k]-box[k])*ease
+        const zoom=Math.min(height*box.h/2.3,width*box.w/1.5)
+        camera.zoom+=(zoom-camera.zoom)*p
+        x+=(state.x-(box.x-.5)*width/zoom-x)*p
+        y+=(.93+(box.y-.5)*height/zoom-y)*p
+        lift+=(.76-lift)*p
+      }
+      camera.position.set(x,y+lift,10)
       camera.lookAt(x,y,0);camera.updateProjectionMatrix()
     }
     renderer.render(scene,camera)
     return done
   }
 
-  return {state,begin,step,cancel,setBody:loadBody,setDeskDisplay,setWebcamMode,applyMirror}
+  return {state,begin,step,cancel,setBody:loadBody,setDeskDisplay,setLayout,setWebcamMode,applyMirror}
 }

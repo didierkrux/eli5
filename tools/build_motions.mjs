@@ -23,6 +23,9 @@ const CLIPS = {
   run: { source: 'run1', step: 1 },
   greet: { source: 'greet4', step: 1 },
   chat: { source: 'chat1', step: 2 },
+  chat2: { source: 'chat2', step: 2 },
+  // Mirrored, because the lesson board stands on the other side of the character.
+  present: { source: 'present1', step: 2, mirror: true },
 };
 const TYPES = ['male', 'female', 'visitor'];
 const round = (v) => Math.round(v * 10000) / 10000;
@@ -31,7 +34,7 @@ mkdirSync(OUT, { recursive: true });
 for (const type of TYPES) {
   let bones = null;
   const clips = {};
-  for (const [name, { source, step }] of Object.entries(CLIPS)) {
+  for (const [name, { source, step, mirror }] of Object.entries(CLIPS)) {
     const src = JSON.parse(readFileSync(join(SRC, `${source}.json`), 'utf8'));
     const data = src.types[type];
     const rows = data.frames.filter((_, i) => i % step === 0);
@@ -42,11 +45,13 @@ for (const type of TYPES) {
     const p = [];
     for (const row of rows) {
       for (const b of bones) {
-        const [w, x, y, z] = row[b];
-        q.push(round(x), round(z), round(-y), round(w));
+        const twin = mirror ? b.replace(/_([lr])$/, (_, s) => (s === 'l' ? '_r' : '_l')) : b;
+        const [w, x, y, z] = row[twin];
+        const m = mirror ? -1 : 1;
+        q.push(round(x), round(m * z), round(m * -y), round(w));
       }
       const [ox, oy, oz] = row.pelvis_offset ?? [0, 0, 0];
-      p.push(round(ox), round(oz), round(-oy));
+      p.push(round(mirror ? -ox : ox), round(oz), round(-oy));
     }
     clips[name] = {
       source,

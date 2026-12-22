@@ -16,7 +16,7 @@ struct Response: Encodable {
 }
 
 let synth = AVSpeechSynthesizer()
-let allVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
+let allVoices = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") || $0.language.hasPrefix("fr") }
 
 func findVoice(_ name: String?) -> AVSpeechSynthesisVoice? {
   let wanted = (name ?? "Daniel").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()

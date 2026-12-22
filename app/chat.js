@@ -479,7 +479,7 @@ export function selectBrain(nextBrain,{silent=false}={}){
   const promptEl=$('#prompt')
   if(promptEl){
     promptEl.maxLength=6000
-    promptEl.placeholder=`Ask ${speakerName} (${BRAIN_SHORT[brain]||brain})…`
+    if(!document.body.classList.contains('learn'))promptEl.placeholder=`Ask ${speakerName} (${BRAIN_SHORT[brain]||brain})…`
   }
   if(!silent&&saved.rows.length)needsContext[brain]=true
 }

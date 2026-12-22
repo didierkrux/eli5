@@ -1,10 +1,17 @@
+import {t,lang} from './i18n.js'
 import {microphone} from './listen.js'
 import {initChat,ask,activeBrain,brainLabel,cancel,connection,muted,message,isReviewing,currentStep,updateBrainStatus,resetBrainSessions,setSpeakerName} from './chat.js'
 import {unlock,prepare,setVoice,setOutputDevice,getOutputInfo} from './mouth.js'
 import {stage} from './stage.js'
 import {labels,valid} from './actions.js'
+import {renderVisual} from './visuals.js'
 
 const $=s=>document.querySelector(s)
+// The page is an English course: tools and configuration are hidden. Open it with ?full=1 to get them back.
+const query=new URLSearchParams(location.search)
+const learn=query.get('full')!=='1'&&query.get('webcam')!=='1'
+document.body.classList.toggle('learn',learn)
+let homeOpen=learn
 const status=$('#status'), rule=$('#rule'), input=$('#prompt')
 const post=(path,data)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 
@@ -22,10 +29,10 @@ function currentActorLabel(){
 function syncCharacterChrome(char){
   if(char)activeCharacter=char
   const label=currentActorLabel()
-  document.title=`Walter · ${label}`
-  if($('#brandName'))$('#brandName').textContent='Walter'
-  setSpeakerName(label)
-  if(input)input.placeholder=`Ask ${label} anything…`
+  document.title=learn?t('Elliot · English lessons'):`Elliot · ${label}`
+  if($('#brandName'))$('#brandName').textContent='Elliot'
+  setSpeakerName(learn?'Elliot':label)
+  if(input&&!learn)input.placeholder=`Ask ${label} anything…`
 }
 
 function snapshot(){
@@ -78,6 +85,19 @@ function updateDesk(){
   })
 }
 
+function inEnglishLesson(){
+  return !!tutorState.active&&/anglais|english/i.test(tutorState.topic||'')
+}
+
+// Automatic by default. The learner can still force one language.
+const DEFAULT_MIC_LANG=lang==='fr'?'auto':'en'
+let micLang=DEFAULT_MIC_LANG
+function setMicLang(next){
+  micLang=next
+  mic?.setSpeechLang?.(next)
+  if($('#micLang'))$('#micLang').textContent={auto:'Mic: automatic',fr:'Mic: French',en:'Mic: English'}[next]
+}
+
 function renderTutorUI(nextTutor){
   tutorState=nextTutor||{active:false,topic:'',targetLevel:4,skills:[]}
   const btn=$('#tutorBtn')
@@ -85,6 +105,14 @@ function renderTutorUI(nextTutor){
   if(btn)btn.setAttribute('aria-pressed',String(!!tutorState.active))
   if(card)card.hidden=true
   mic?.setPauseMs?.(tutorState.active?1400:760)
+  const lesson=inEnglishLesson()
+  const lessonBtn=$('#englishLesson'), micLangBtn=$('#micLang')
+  if(lessonBtn){
+    lessonBtn.setAttribute('aria-pressed',String(lesson))
+    lessonBtn.textContent=lesson?'End English lesson':'English lesson'
+  }
+  if(micLangBtn)micLangBtn.hidden=!lesson
+  setMicLang(lesson?micLang:DEFAULT_MIC_LANG)
   if(!tutorState.active){updateDesk();return}
 
   $('#tutorTitle').textContent=tutorState.topic||'Socratic Tutor'
@@ -225,13 +253,33 @@ async function switchBody(id,closeModal=false){
   }
 }
 
+// What the character says, under the stage. English phrases stand out from the French explanation.
+let captionStart=0,captionSeconds=0
+function showCaption(){
+  const text=document.createElement('span')
+  text.className='caption'
+  for(const part of line.replace(/"([^"]+)"/g,'“$1”').split(/(“[^”]+”)/).filter(Boolean)){
+    text.append(part.startsWith('“')?Object.assign(document.createElement('b'),{lang:'en',textContent:part.slice(1,-1)}):part)
+  }
+  status.replaceChildren(text)
+}
+
+// A long caption scrolls along with the voice, so its last sentence (usually the question) is seen.
+function scrollCaption(now){
+  const extra=status.scrollHeight-status.clientHeight
+  if(captionSeconds&&extra>0)status.scrollTop=extra*Math.max(0,Math.min(1,((now-captionStart)/1000/captionSeconds-.25)/.55))
+}
+
 function display(){
   status.replaceChildren()
-  queue.forEach((k,i)=>{
+  const caption=queue.includes('speak')&&line
+  if(caption){
+    showCaption()
+  }else if(!learn)queue.forEach((k,i)=>{
     if(i)status.append(Object.assign(document.createElement('em'),{textContent:parallel&&k==='speak'?' + ':'→'}))
     status.append(Object.assign(document.createElement(i===index||(parallel&&k==='speak'&&body.state.speaking)?'b':'span'),{textContent:k==='speak'?'“'+line+'”':labels[k]}))
   })
-  if(index>=queue.length)status.append('  ✓')
+  if(!learn&&!caption&&index>=queue.length)status.append('  ✓')
   status.title=source
   updateDesk()
 }
@@ -351,8 +399,106 @@ function showVisualCard(visual){
   const clear=!visual||visual.kind==='none'||visual.kind==='clear'
   activeVisual=clear?null:visual
   if(body&&body.setDeskDisplay)body.setDeskDisplay({visual:activeVisual})
-  const card=$('#visualCard')
-  if(card)card.hidden=true
+  // The board is real page text beside the character: sharp, never truncated, and always in view.
+  const node=activeVisual&&renderVisual({...activeVisual,title:''})
+  $('#visualHeading').textContent=activeVisual?.title||''
+  $('#visualBody').replaceChildren(...(node?[node]:[]))
+  $('#visualBody').scrollTop=0
+  $('#visualCard').hidden=!node
+  updateLayout()
+}
+
+// The whole course is chosen by tapping. Everything after that is spoken.
+const talkAbout=x=>`Faisons une conversation simple en anglais sur ce thème : ${x}. Pose-moi une seule question à la fois, adaptée à mon niveau.`
+const rolePlay=x=>`Faisons un jeu de rôle en anglais : ${x}. Plante le décor en une phrase, puis joue ton personnage et parle-moi.`
+const words=x=>`Apprends-moi cinq mots ou expressions utiles en anglais sur ce thème : ${x}. Montre-les au tableau avec un exemple, puis fais-moi pratiquer à l’oral.`
+const grammar=x=>`Travaillons ce point de grammaire anglaise : ${x}. Montre-le au tableau simplement, puis fais-moi pratiquer à l’oral.`
+const LESSONS=[
+  {label:'Continue',ask:'Continuons mon cours d’anglais là où on s’était arrêtés.'},
+  {label:'Conversation',items:[['My day',talkAbout('ma journée')],['Hobbies',talkAbout('mes loisirs')],['Travel',talkAbout('les voyages')],['Work',talkAbout('mon travail')]]},
+  {label:'Role play',items:[['Restaurant',rolePlay('je commande au restaurant')],['Hotel',rolePlay('j’arrive à l’hôtel')],['Airport',rolePlay('je suis à l’aéroport')],['Job interview',rolePlay('je passe un entretien d’embauche')]]},
+  {label:'Vocabulary',items:[['Everyday life',words('la vie quotidienne')],['Food',words('la nourriture')],['Travel',words('les voyages')],['Work',words('le travail')]]},
+  {label:'Grammar',items:[['Present',grammar('le présent simple et le présent continu')],['Past',grammar('le prétérit et le present perfect')],['Future',grammar('will et going to')],['Questions',grammar('poser des questions')]]},
+  {label:'Quick test',ask:'Fais-moi un petit test d’anglais à l’oral de cinq questions, une à la fois, puis donne-moi mon résultat et ce que je dois travailler.'}
+]
+let lessonGroup=null
+function renderChoices(){
+  $('#learnTitle').textContent=lessonGroup?lessonGroup.label:'What would you like to practise?'
+  $('#choices').replaceChildren(...(lessonGroup?lessonGroup.items.map(([label,ask])=>({label,ask})):LESSONS).map((item,i)=>{
+    const b=document.createElement('button')
+    b.type='button';b.textContent=item.label
+    if(!lessonGroup&&i===0)b.className='main'
+    b.onclick=()=>{if(item.items){lessonGroup=item;updateLayout()}else startLesson(item.ask)}
+    return b
+  }))
+}
+
+async function startLesson(ask){
+  unlock()
+  if(activeVisual)showVisualCard(null)
+  mic.setBargeIn(true)
+  // Opened by this tap, so the learner can simply answer when the character stops talking.
+  mic.start()
+  navigator.wakeLock?.request('screen').catch(()=>{})
+  if(!inEnglishLesson())await startEnglish()
+  interpret(ask,false)
+}
+
+// Beside the character: the board being presented, or the choices. Otherwise the character is centred.
+function updateLayout(){
+  const home=homeOpen&&!activeVisual
+  if(home)renderChoices()
+  $('#learnHome').hidden=!home
+  document.body.classList.toggle('home',home)
+  $('#practiceBtn').hidden=!learn||(home&&!lessonGroup)
+  body?.setLayout?.(activeVisual||home?'side':learn?'center':'room')
+}
+
+function openHome(open){
+  homeOpen=learn&&open
+  if(homeOpen&&activeVisual)showVisualCard(null)
+  else updateLayout()
+}
+
+// One button for the whole conversation; its label always says what is happening.
+let talkState=''
+function drawTalk(){
+  const m=document.body.dataset.mic||'off'
+  const next=m==='opening'?'opening'
+    :m==='hearing'?'hearing'
+    :outcome==='planning'||outcome==='preparing'||m==='transcribing'?'thinking'
+    :body.state.speaking?'speaking'
+    :m==='listening'?'listening':'idle'
+  $('#micButton').style.setProperty('--level',next==='hearing'?$('#levels').value:0)
+  if(next===talkState)return
+  talkState=next
+  document.body.dataset.talk=next
+  $('#micLabel').textContent={opening:'One moment…',hearing:'Release to send',thinking:'Elliot is thinking…',speaking:'Hold to reply',listening:'Hold to talk',idle:'Hold to talk'}[next]
+}
+// Hold to talk, release to send. A short tap only interrupts the character.
+const SHORT_TAP_MS=300
+let holdStarted=0,holdTimer=null
+function holdTalk(){
+  if(holdStarted)return
+  unlock()
+  holdStarted=performance.now()
+  if(talkState==='thinking'){
+    // Wait a moment here, so brushing the button doesn't cancel the reply being prepared.
+    holdTimer=setTimeout(()=>{holdTimer=null;const continued=talkState==='thinking';stop(null,true);mic.press(continued)},SHORT_TAP_MS)
+    return
+  }
+  if(talkState==='speaking')stop(null,true)
+  else if(learn)status.textContent=''
+  mic.press()
+}
+function releaseTalk(){
+  if(!holdStarted)return
+  const short=performance.now()-holdStarted<SHORT_TAP_MS
+  holdStarted=0
+  unlock()
+  if(holdTimer){clearTimeout(holdTimer);holdTimer=null;return}
+  mic.letGo(short)
+  if(short)status.textContent='Keep the button held while you speak.'
 }
 
 function handleAlert(alert){
@@ -362,9 +508,9 @@ function handleAlert(alert){
   message('Watcher',logText)
   if(alert.severity==='error'){
     const moves=['wave','speak']
-    run({onBell:false,moves,line:alert.spoken||`${alert.name} failed.`,delivery:'moving',mood:'alert'},null,'Watcher')
+    run({onBell:false,moves,line:t(alert.spoken||`${alert.name} failed.`),delivery:'moving',mood:'alert'},null,'Watcher')
   }else if(alert.severity==='success'){
-    run({onBell:false,moves:['celebrate','speak'],line:alert.spoken||`${alert.name} is green again.`,delivery:'moving',mood:'happy'},null,'Watcher')
+    run({onBell:false,moves:['celebrate','speak'],line:t(alert.spoken||`${alert.name} is green again.`),delivery:'moving',mood:'happy'},null,'Watcher')
   }
 }
 
@@ -378,9 +524,9 @@ async function next(){
       const token=version
       if(muted()&&!parallel){index++;return next()}
       if(!muted()){
-        outcome='preparing';status.textContent=line;report();updateDesk()
+        outcome='preparing';showCaption();captionSeconds=0;report();updateDesk()
         document.body.classList.add('speaking')
-        try{sound=await prepare(line,()=>{if(token===version){stop(null,true);status.textContent='Audio interrupted. The full answer is in Chat.';mic.resume()}},undefined,preloadedVoice);preloadedVoice=null}
+        try{sound=await prepare(line,()=>{if(token===version){stop(null,true);status.textContent=learn?'':'Audio interrupted. The full answer is in Chat.';mic.resume()}},undefined,preloadedVoice);preloadedVoice=null}
         catch(e){
           if(token!==version)return
           document.body.classList.remove('speaking')
@@ -392,6 +538,7 @@ async function next(){
         if(version!==token)return
       }
     }
+    if(sound?.duration){captionStart=performance.now();captionSeconds=Math.max(sound.duration,line.length/15)}  // duration may cover only the first audio chunk
     body.begin(queue[index],sound,{pace,parallel,mood:currentMood});outcome='acting'
   }else {outcome='completed';mic.resume()}
   display();report()
@@ -401,7 +548,7 @@ function stop(id=null,keepMic=false){
   if(!keepMic)mic?.end()
   cancel();document.body.classList.remove('speaking')
   version++;body.cancel();queue=[];index=0;request=id;outcome='stopped'
-  status.textContent=keepMic?'Go ahead…':'Stopped';report();updateDesk()
+  status.textContent=learn?'':keepMic?'Go ahead…':'Stopped';report();updateDesk()
 }
 
 function finishVoice(silent=false){
@@ -417,6 +564,7 @@ function finishVoice(silent=false){
 }
 
 function saveDraft(text){
+  if(learn)return
   input.value=[input.value.trim(),text].filter(Boolean).join('\n')
   input.dispatchEvent(new Event('input'))
   status.textContent='Mic off. Your words are in the message box. Press Send when ready.'
@@ -433,6 +581,11 @@ function run(plan,id=null,from='Quick action'){
     post('/memory',{bellRule:{moves:onBell,line:bellLine,delivery:bellDelivery}}).catch(()=>{})
     if(!body.state.current)outcome='armed'
     status.textContent='Ready. Ring the bell to try it.';report();mic.resume();updateDesk();return
+  }
+  if(learn){
+    // No props to walk to here, so keep only the gestures that make sense beside a board.
+    const kept=plan.moves.filter(k=>!/^(walk|run|red|faceBlue|faceRed|faceDesk)/.test(k))
+    plan={...plan,moves:kept.length?kept:[plan.line?'speak':'nod']}
   }
   body.cancel();line=plan.line||'';preloadedVoice=plan.preloadedVoice||null
   if(plan.visual)showVisualCard(plan.visual)
@@ -476,12 +629,17 @@ const instantMoves=new Map([
   ['run home',['runCenter']],['run center',['runCenter']],
   ['walk to the desk',['walkDesk']],['go to the desk',['walkDesk']],['run to the desk',['runDesk']],
   ['turn on the beacon',['redOn']],['beacon on',['redOn']],['turn on the red lamp',['redOn']],['red lamp on',['redOn']],['red on',['redOn']],
+  ['salue',['wave']],['fais coucou',['wave']],['saute',['jump']],['célèbre',['celebrate']],['danse',['celebrate']],
+  ['hausse les épaules',['shrug']],['réfléchis',['think']],['incline-toi',['bow']],['tourne',['spin']],['hoche la tête',['nod']],['secoue la tête',['shake']],
+  ['regarde à gauche',['faceBlue']],['regarde à droite',['faceRed']],['regarde-moi',['faceMe']],['regarde moi',['faceMe']],['regarde l’écran',['faceDesk']],
+  ['va à gauche',['walkBlue']],['va à droite',['walkRed']],['cours à gauche',['runBlue']],['cours à droite',['runRed']],['reviens',['walkCenter']],['va vers l’écran',['walkDesk']],
+  ['allume la balise',['redOn']],['éteins la balise',['redOff']],
   ['turn off the beacon',['redOff']],['beacon off',['redOff']],['turn off the red lamp',['redOff']],['red lamp off',['redOff']],['red off',['redOff']]
 ])
 
 async function interpret(text,spoken=false,quiet=false){
-  if(/^(stop|cancel|freeze|halt)[.!]?$/i.test(text))return stop()
-  const cleanDirect=text.trim().toLowerCase().replace(/^(?:hey |meebit[, ]+|please |(?:can|could|would) you (?:please )?)+/,'').replace(/[?!.]+$/,'')
+  if(/^(stop|cancel|freeze|halt|arrête|arrêter|annule|annuler)\s*[.!]?$/i.test(text))return stop()
+  const cleanDirect=text.trim().toLowerCase().replace(/'/g,'’').replace(/^(?:hey |meebit[, ]+|please |(?:can|could|would) you (?:please )?|s’il te plaît[, ]+)+/,'').replace(/[?!.\s]+$/,'')
   if(instantMoves.has(cleanDirect)){
     if(!spoken)input.value=''
     run({onBell:false,moves:instantMoves.get(cleanDirect),delivery:'sequence'},null,'Instant')
@@ -495,12 +653,14 @@ async function interpret(text,spoken=false,quiet=false){
     observation.voiceConversation=true
     voiceTurn={token,quiet}
   }
+  openHome(false)
   const brain=activeBrain()
   const bLabel=brainLabel(brain)
   body.cancel();queue=[];index=0;request=null;outcome='planning';lastDiscussion={question:text,reply:lastDiscussion.reply};report();updateDesk()
   if(!spoken)input.value=''
-  const progress=step=>{if(token===version){status.textContent=spoken?'“'+text+'” · '+step:step;updateDesk()}}
-  progress(brain==='demo'?'Thinking…':`Connecting to ${bLabel}…`)
+  const progress=step=>{if(learn)step=''
+    if(token===version){status.textContent=learn?(spoken?'“'+text+'”':''):spoken?'“'+text+'” · '+step:step;updateDesk()}}
+  progress(brain==='demo'||learn?'Thinking…':`Connecting to ${bLabel}…`)
   try{
     const plan=await ask(text,observation,progress,mem=>{
       memoriesList=[...memoriesList.filter(m=>m.id!==mem.id),mem]
@@ -519,14 +679,20 @@ async function interpret(text,spoken=false,quiet=false){
     }
     if(!valid(plan))throw new Error('Try another command.')
     if(spoken&&!plan.onBell&&plan.delivery==='sequence'&&plan.moves.includes('speak')&&
-       !/\b(then|before|after|first|once|wait|next|finally|when|until|finish|separately)\b/i.test(text))plan.delivery='moving'
-    if(!plan.delivery && plan.moves.includes('speak'))plan.delivery=(/\b(then|after)\b/i.test(text)||plan.onBell&&!/\bwhile\b/i.test(text))?'sequence':'moving'
-    if(spoken && !plan.onBell && !plan.moves.includes('speak') && plan.moves.length<8 && !/\b(silent|silently|quietly|without speaking)\b/i.test(text) && plan.line){plan.moves.push('speak');plan.delivery='moving'}
+       !/\b(then|before|after|first|once|wait|next|finally|when|until|finish|separately|puis|avant|ensuite|abord|attends|enfin|quand|lorsque)\b|après/i.test(text))plan.delivery='moving'
+    if(!plan.delivery && plan.moves.includes('speak'))plan.delivery=(/\b(then|after|puis|ensuite)\b|après/i.test(text)||plan.onBell&&!/\bwhile\b/i.test(text))?'sequence':'moving'
+    if(spoken && !plan.onBell && !plan.moves.includes('speak') && plan.moves.length<8 && !/\b(silent|silently|quietly|without speaking|silencieusement|en silence|sans parler)\b/i.test(text) && plan.line){plan.moves.push('speak');plan.delivery='moving'}
     if(plan.visual)showVisualCard(plan.visual)
     run(plan,null,bLabel)
   }catch(e){
-    if(token===version){status.textContent=e.message;outcome='failed';report();if(!input.value)input.value=text;mic.resume();updateDesk()}
+    if(token===version){status.textContent=e.message;outcome='failed';report();if(!input.value&&!learn)input.value=text;mic.resume();updateDesk()}
   }
+}
+
+async function startEnglish(){
+  const known=/anglais|english/i.test(tutorState.topic||'')
+  const r=await post('/tutor',known?{active:true}:{active:true,topic:'Anglais'}).catch(()=>null)
+  if(r?.ok)renderTutorUI((await r.json()).tutor)
 }
 
 async function init(){
@@ -596,12 +762,14 @@ async function init(){
   }
 
   mic=microphone({
+    manual:learn,
     submit:(text,quiet)=>interpret(text,true,quiet),
     draft:saveDraft,
     stop,
     barge:()=>stop(null,true),
     finish:()=>finishVoice(),
-    notice:text=>status.textContent=text,
+    // In the course the button label covers normal states, so only real problems are shown.
+    notice:text=>{if(!learn||!/^(Mic off|Speak, then|Browser voice input active)/.test(text))status.textContent=/^Allow microphone|^Open this page in Chrome|^Connect a microphone/.test(text)?'Allow the microphone in your browser, then tap the button again.':text},
     ready:()=>!['planning','preparing','acting'].includes(outcome),
     onMeetingLog:appendMeetLog,
     onStreamReady:()=>{
@@ -662,6 +830,30 @@ async function init(){
       }
     }
   }
+  $('#practiceBtn').onclick=()=>{
+    if(!document.body.classList.contains('home'))stop()
+    lessonGroup=null;openHome(true)
+  }
+  const talk=$('#micButton')
+  talk.onpointerdown=e=>{if(e.button)return;e.preventDefault();talk.setPointerCapture(e.pointerId);holdTalk()}
+  talk.onpointerup=talk.onpointercancel=talk.onlostpointercapture=releaseTalk
+  talk.oncontextmenu=e=>e.preventDefault()
+  // On a computer, the space bar works like the button.
+  const talkKey=e=>learn&&(e.code==='Space'||e.code==='Enter'&&document.activeElement===talk)&&!homeOpen&&(document.activeElement===talk||!document.activeElement?.closest('button,a,input,textarea,select,dialog'))
+  window.addEventListener('keydown',e=>{if(talkKey(e)){e.preventDefault();if(!e.repeat)holdTalk()}})
+  window.addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='Enter')releaseTalk()})
+  window.addEventListener('blur',releaseTalk)
+  $('#micLang').onclick=()=>setMicLang({auto:'fr',fr:'en',en:'auto'}[micLang])
+  $('#englishLesson').onclick=async()=>{
+    unlock()
+    const ending=inEnglishLesson()
+    const r=await post('/tutor',ending?{active:false}:{active:true,topic:'Anglais'})
+    if(!r.ok)return
+    renderTutorUI((await r.json()).tutor)
+    if(ending){stop(null,true);status.textContent='English lesson ended.';mic.resume();return}
+    setMicLang('auto')
+    interpret('Commençons mon cours d’anglais.',false)
+  }
   $('#tutorReset').onclick=async()=>{
     const r=await post('/tutor',{clear:true})
     if(r.ok){
@@ -671,7 +863,7 @@ async function init(){
     }
   }
   document.querySelectorAll('[data-tutor-topic]').forEach(btn=>{
-    btn.onclick=()=>interpret(btn.dataset.tutorTopic,false)
+    btn.onclick=()=>interpret(lang==='fr'?`Enseigne-moi ce sujet avec la méthode socratique : ${btn.textContent}`:btn.dataset.tutorTopic,false)
   })
 
   $('#projectSelect').onchange=async()=>{
@@ -911,7 +1103,7 @@ async function init(){
     $('#meetNotice').textContent=ok
       ? `Sending test voice to ${outLabel} (${info.mode})…`
       : `Could not route to ${outLabel} (${info.error||'open in Chrome'}) — playing on default speaker.`
-    run({moves:['wave','speak'],delivery:'moving',onBell:false,line:`Hey everyone, ${currentActorLabel()} here on Walter. Audio check one, two, three.`},null,'Meet Test')
+    run({moves:['wave','speak'],delivery:'moving',onBell:false,line:lang==='fr'?`Bonjour à tous, ici ${currentActorLabel()} sur Walter. Test audio, un, deux, trois.`:`Hey everyone, ${currentActorLabel()} here on Walter. Audio check one, two, three.`},null,'Meet Test')
   }
   if($('#meetWebcamToggle'))$('#meetWebcamToggle').onchange=()=>{
     body.setWebcamMode($('#meetWebcamToggle').checked)
@@ -983,7 +1175,7 @@ async function init(){
   }
   $('#alertAsk').onclick=()=>{
     if(!activeAlert)return
-    const prompt=`The watcher "${activeAlert.name}" just failed with:\n${activeAlert.detail||activeAlert.summary}\nExplain what broke and what I should check first.`
+    const prompt=lang==='fr'?`La surveillance « ${activeAlert.name} » vient d’échouer avec :\n${activeAlert.detail||activeAlert.summary}\nExplique ce qui a cassé et ce que je dois vérifier en premier.`:`The watcher "${activeAlert.name}" just failed with:\n${activeAlert.detail||activeAlert.summary}\nExplain what broke and what I should check first.`
     showAlertCard(null)
     interpret(prompt,false)
   }
@@ -997,7 +1189,7 @@ async function init(){
       run({moves:['speak'],onBell:false,line:text});return
     }
     $('#sound').setAttribute('aria-pressed','false');$('#sound').textContent='Voice on'
-    run({moves:['speak'],onBell:false,line:`Hey, I'm ${currentActorLabel()}. Try switching Meebits, asking for a chart, or connecting Claude, Gemini, or OpenAI in Setup.`})
+    run({moves:['speak'],onBell:false,line:lang==='fr'?`Salut, moi c’est ${currentActorLabel()}. Tu peux changer de Meebit, me demander un graphique, ou connecter une IA dans les réglages.`:`Hey, I'm ${currentActorLabel()}. Try switching Meebits, asking for a chart, or connecting Claude, Gemini, or OpenAI in Setup.`})
   }
   input.onkeydown=e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#composer').requestSubmit()}
@@ -1009,12 +1201,22 @@ async function init(){
     else stop()
   }
   $('#bell').onclick=()=>bell()
-  $('#teach').onclick=()=>{input.value='When I ring the bell, turn on the beacon, celebrate, and say Hello, world.';input.focus();input.select()}
+  $('#teach').onclick=()=>{input.value=lang==='fr'?'Quand je sonne la cloche, allume la balise, fais la fête et dis Bonjour tout le monde.':'When I ring the bell, turn on the beacon, celebrate, and say Hello, world.';input.focus();input.select()}
+  const menus=[...document.querySelectorAll('details.menu')]
+  document.addEventListener('click',e=>{
+    for(const m of menus)if(m.open&&(!m.contains(e.target)||e.target.closest('.menuPanel button')))m.open=false
+  })
   window.onkeydown=e=>{
+    const openMenu=menus.find(m=>m.open)
+    if(e.key==='Escape'&&openMenu){openMenu.open=false;openMenu.querySelector('summary').focus();return}
     if(e.key==='Escape'&&!$('#history').open&&!$('#review').open&&!$('#watchersDialog').open&&!$('#meebitsDialog').open&&!$('#setupDialog').open&&!$('#meetDialog')?.open)stop()
   }
 
-  status.textContent='Voice-first ready — tap Talk to speak, or type below.';showRule()
+  status.textContent=learn?'':'Voice-first ready — tap Talk to speak, or type below.';showRule()
+  updateLayout()
+  if(learn){
+    if(!inEnglishLesson())startEnglish()
+  }
   const bootDefaultBrain=boot?.brains?.defaultBrain||boot?.defaultBrain||'demo'
   initChat(stop,text=>status.textContent=text,{
     onStateChange:updateDesk,
@@ -1066,6 +1268,8 @@ async function init(){
       alert:failing
     }
     if(body.step(dt,activity)){index++;next()}
+    if(body.state.speaking)scrollCaption(now)
+    if(learn)drawTalk()
     const mirrorKey=`${body.state.mouth}|${body.state.speaking?1:0}|${body.state.mood}|${body.state.bodyId}|${body.state.current||''}`
     if(mirrorKey!==lastMirrorKey){
       lastMirrorKey=mirrorKey

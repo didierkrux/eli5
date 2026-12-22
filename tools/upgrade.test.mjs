@@ -227,6 +227,9 @@ test('ClaudeBrain calls Anthropic Messages API with SSE streaming and text-only 
   const secretsPath=join(dir,'secrets.json')
   const prevKey=process.env.ANTHROPIC_API_KEY
   process.env.ANTHROPIC_API_KEY='test-anthropic-key'
+  // A model chosen in .env.local must not change what this test expects.
+  const prevModel=process.env.ANTHROPIC_MODEL
+  process.env.ANTHROPIC_MODEL='claude-sonnet-4-5'
   let capturedHeaders=null
   let capturedBody=null
   try{
@@ -281,6 +284,8 @@ test('ClaudeBrain calls Anthropic Messages API with SSE streaming and text-only 
     assert.ok(Array.isArray(userMsg.content)&&userMsg.content.some(b=>b.type==='image'&&b.source?.data===validB64))
     assert.equal(typeof thread.history[0].content,'string')
   }finally{
+    if(prevModel===undefined)delete process.env.ANTHROPIC_MODEL
+    else process.env.ANTHROPIC_MODEL=prevModel
     if(prevKey===undefined)delete process.env.ANTHROPIC_API_KEY
     else process.env.ANTHROPIC_API_KEY=prevKey
     await rm(dir,{recursive:true,force:true})
@@ -608,6 +613,17 @@ test('ConversationLog tracks per-brain cursors, monitor state, and interruptions
   assert.match(log.turns.at(-1).assistant,/heard none of this reply/)
 })
 
+test('speech chunks never cut a quoted phrase in half',()=>{
+  const line="Très bien, “I work in crypto” est correct et naturel, avec la bonne préposition. Ajoutons un détail : pour expliquer ton rôle, tu peux dire “I'm responsible for”, suivi d'un nom ou d'un verbe en “-ing”. Par exemple : “I'm responsible for managing a website”. Je continue le jeu de rôle : “Oh, crypto, that's interesting! What are you responsible for?”"
+  const chunks=splitSpeech(line)
+  assert.equal(chunks.join(' '),line)
+  for(const c of chunks){
+    assert.ok(c.length<=240)
+    assert.equal((c.match(/“/g)||[]).length,(c.match(/”/g)||[]).length,c)
+  }
+  assert.equal(firstSpeechChunk('Je réponds dans le rôle : “Hi there! My name is',{streaming:true}),'')
+})
+
 test('speech helpers, visuals, tutor normalization, and image sanitization',()=>{
   assert.deepEqual(extractStreamingLine('{"line":"Hello \\"Fr'),{text:'Hello "Fr',complete:false})
   assert.deepEqual(extractStreamingLine('{"line":"Hello friend.","answer":""}'),{text:'Hello friend.',complete:true})
@@ -735,14 +751,14 @@ test('server.mjs HTTP contract: /bootstrap, CSP, /voice-ready, /body, /poses, /b
     const boot=bootRes.json()
     assert.equal(boot.defaultCharacterId,5061)
     assert.equal(boot.bundledLimit,4)
-    assert.deepEqual(boot.characters.map(c=>c.id),[5061,8614,8473,14155])
+    assert.deepEqual(boot.characters.filter(c=>c.source==='bundled').map(c=>c.id),[5061,8614,8473,14155])
     assert.equal(boot.brains.demo.available,true)
     assert.ok(boot.capabilities&&typeof boot.capabilities.serverTts==='boolean')
 
     const indexRes=await dispatch('GET','/')
     assert.equal(indexRes.status,200)
     assert.match(indexRes.headers['content-security-policy']||'',/wasm-unsafe-eval/)
-    assert.match(indexRes.text(),/Walter/)
+    assert.match(indexRes.text(),/Elliot/)
     assert.match(indexRes.text(),/Meebit #5061/)
 
     const vrRes=await dispatch('GET','/voice-ready')
@@ -1014,4 +1030,19 @@ test('Audit hardening: localhost allowed, /act defaults onBell=false, /voice/pla
     srv.close()
     await rm(stateDir,{recursive:true,force:true})
   }
+})
+
+test('bare quotes inside a model reply are repaired instead of read aloud as raw JSON',async()=>{
+  const {extractJsonObject}=await import('../gemini.mjs')
+  const line='Oui, c\'est ça : "my name is". Dis "hello", "goodbye", ou "My name is Pierre". Essaie avec ton prénom.'
+  const raw='{"line":"'+line+'","answer":"","sources":[],"moves":["speak","nod"],"delivery":"moving","tutorUpdate":{"active":true,"topic":"Anglais","skills":[{"name":"Le "present perfect"","level":0,"focus":true}]},"visual":{"kind":"none","labels":["un "a"","b"],"values":[1,2]}}'
+  const parsed=extractJsonObject(raw)
+  assert.equal(parsed.line,line)
+  assert.deepEqual(parsed.moves,['speak','nod'])
+  assert.equal(parsed.tutorUpdate.skills[0].name,'Le "present perfect"')
+  assert.deepEqual(parsed.visual.labels,['un "a"','b'])
+  assert.deepEqual(extractStreamingLine(raw),{text:line,complete:true})
+  assert.equal(extractStreamingLine('{"line":"On dit "my na').text,'On dit "my na')
+  assert.deepEqual(extractStreamingLine('{"line":"Hello friend."'),{text:'Hello friend.',complete:false})
+  assert.equal(extractJsonObject('{"line":"Bonjour "toi", et "vous". Ça va ?","moves":["speak"').line,'Bonjour "toi", et "vous". Ça va ?')
 })

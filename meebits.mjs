@@ -184,7 +184,7 @@ export async function describeMeebit(id,{source='bundled'}={}){
     poses:customPose||poseFile,
     model:glbPath,
     available:!!glbPath,
-    appearance:bundledEntry?.appearance||(human?`a human Meebit (#${id})`:`a Meebit (#${id})`)
+    appearance:bundledEntry?.appearance||(head.endsWith('_elephant')?`an elephant Meebit (#${id})`:human?`a human Meebit (#${id})`:`a Meebit (#${id})`)
   }
 }
 

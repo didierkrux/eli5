@@ -6,6 +6,8 @@ import {fileURLToPath} from 'node:url'
 
 const execute=promisify(execFile)
 const transcribeBin=fileURLToPath(new URL('./work/transcribe',import.meta.url))
+// "auto" transcribes in both languages and keeps the better match.
+const LOCALES={auto:'fr_FR,en_US',fr:'fr_FR',en:'en_US'}
 let busy=false
 
 export async function isServerSttAvailable(){
@@ -31,12 +33,13 @@ export async function transcribe(req,res,send,origin){
   if(busy)return send(429,{error:'Still transcribing. Try that again.'})
   busy=true
   try{
-    const job=execute(transcribeBin,[],{timeout:15000,maxBuffer:65536})
+    const job=execute(transcribeBin,[LOCALES[req.headers['x-meebit-lang']]||'en_US'],{timeout:15000,maxBuffer:65536})
     res.on('close',()=>{if(!res.writableEnded)job.child.kill()})
     job.child.stdin.on('error',()=>{})
     job.child.stdin.end(Buffer.concat(chunks))
     const {stdout}=await job
-    send(200,{text:stdout.trim()})
+    const {text,lang}=JSON.parse(stdout)
+    send(200,{text,lang})
   }catch{
     if(!res.destroyed)send(503,{error:'Local macOS speech transcription is not available on this machine.'})
   }finally{busy=false}

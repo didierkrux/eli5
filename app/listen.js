@@ -1,11 +1,12 @@
+import {lang} from './i18n.js'
 import {unlock,setDuck} from './mouth.js'
 import {endpoint} from './endpoint.js'
 import {matchWakeWord,normalizeWakeWord} from './wake.js'
 
 const $=s=>document.querySelector(s)
-const STOP_PHRASE_RE=/^(?:end (?:voice )?(?:chat|conversation)|stop listening|microphone off|mic off|stop|cancel)[.!?]*$/i
+const STOP_PHRASE_RE=/^(?:end (?:voice )?(?:chat|conversation)|stop listening|microphone off|mic off|stop|cancel|arrête(?: d[’']écouter)?|coupe le micro|fin de (?:la )?conversation)\s*[.!?]*$/i
 
-export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetingLog,onState,onStreamReady,elements=null,labels=null}={}){
+export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetingLog,onState,onStreamReady,elements=null,labels=null,manual=false}={}){
   const button=elements?.talk!==undefined?elements.talk:$('#talk')
   const hint=elements?.hint!==undefined?elements.hint:$('#micHint')
   const bar=elements?.levels!==undefined?elements.levels:$('#levels')
@@ -24,7 +25,51 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
   let duckTimer=null, ducked=false, suspectFrames=0, duckMisses=0, duckCooldownUntil=0
   let meetingMode=false,wakeWord='hey meebit',followUpMs=18000,followUpUntil=0,inputDeviceId=''
   let streamDeviceId='',streamMeetingMode=false
+  let speechLang=lang==='fr'?'auto':'en'
   let sttMode='none', recognition=null, browserInterim='', browserSubmitTimer=null
+
+  // Hold-to-talk: the button alone decides when a message starts and ends, so a pause never sends it.
+  const HOLD_PREROLL=10, HOLD_MAX=Math.floor(45000/32), HOLD_TAIL_MS=250
+  let held=false, clipFrames=[], lastFrames=[], tailTimer=null
+
+  function beginHold(continued){
+    clearTimeout(timer);clearTimeout(tailTimer);tailTimer=null
+    controller?.abort();controller=null
+    if(sttMode==='browser'){startBrowserRecognitionInstance(epoch);draw('hearing','Hearing you…');return}
+    // Pressing again before the reply starts adds to the message that was just sent.
+    clipFrames=continued&&lastFrames.length<HOLD_MAX-60?[...lastFrames]:mode==='listening'?clipFrames.slice(-HOLD_PREROLL):[]
+    stream.getAudioTracks()[0].enabled=true
+    worklet.port.postMessage(true)
+    draw('hearing','Hearing you…')
+  }
+  function press(continued=false){
+    if(!manual||held)return
+    held=true
+    if(!active)start()
+    else if(mode!=='opening')beginHold(continued)
+  }
+  function letGo(discard=false){
+    if(!manual||!held)return
+    held=false
+    ctx?.resume().catch(()=>{})
+    if(mode!=='hearing')return
+    if(discard){
+      if(sttMode==='browser')stopBrowserRecognition()
+      clipFrames=[];listen();return
+    }
+    if(sttMode==='browser'){
+      draw('transcribing',textLabels.transcribing)
+      try{recognition?.stop()}catch{}
+      const current=epoch
+      timer=setTimeout(()=>{
+        if(current!==epoch||!active||mode!=='transcribing')return
+        const text=browserInterim;stopBrowserRecognition();deliverTranscript(text)
+      },1500)
+      return
+    }
+    // People let go on their last syllable, so keep listening for a moment.
+    tailTimer=setTimeout(()=>{tailTimer=null;if(mode==='hearing')recognize()},HOLD_TAIL_MS)
+  }
 
   function clearDuck(isMiss=false){
     clearTimeout(duckTimer);duckTimer=null;suspectFrames=0
@@ -83,7 +128,8 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
   // Releasing the hardware must never implicitly cancel a submitted turn.
   function release(){
     active=false
-    clearTimeout(timer)
+    clearTimeout(timer);clearTimeout(tailTimer);tailTimer=null
+    clipFrames=[]
     opening?.abort();opening=null
     stopBrowserRecognition()
     sttMode='none'
@@ -133,7 +179,8 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
     const rec=recognition=new SpeechRec()
     rec.continuous=true
     rec.interimResults=true
-    rec.lang=navigator.language||'en-US'
+    // The browser handles one language at a time; automatic detection needs the macOS speech helper.
+    rec.lang=speechLang!=='en'?'fr-FR':lang==='fr'?'en-US':navigator.language||'en-US'
     let finalBuffer=''
 
     rec.onresult=e=>{
@@ -155,7 +202,7 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
         draw('hearing',browserInterim.length>64?'“'+browserInterim.slice(-64)+'”':'“'+browserInterim+'”')
         if(bar)bar.value=0.55
       }
-      if(gotFinal&&finalBuffer){
+      if(gotFinal&&finalBuffer&&!manual){
         clearTimeout(browserSubmitTimer)
         browserSubmitTimer=setTimeout(()=>{
           if(currentEpoch!==epoch||!active||mode==='reply')return
@@ -173,13 +220,22 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
       if(e.error==='not-allowed'||e.error==='service-not-allowed'||e.error==='audio-capture'){
         end()
         notice('Allow microphone access for this page and try Talk again.')
+      }else if(e.error==='network'||e.error==='language-not-supported'){
+        end()
+        notice('Browser speech recognition is unavailable here (Brave blocks it). Open this page in Chrome, or run npm run build:macos.')
       }
     }
 
     rec.onend=()=>{
       if(currentEpoch!==epoch||!active)return
+      if(manual&&mode==='transcribing'){
+        clearTimeout(timer)
+        const text=finalBuffer||browserInterim
+        finalBuffer='';browserInterim=''
+        deliverTranscript(text);return
+      }
       if(mode==='listening'||mode==='hearing'){
-        if(finalBuffer){
+        if(finalBuffer&&!manual){
           const text=finalBuffer
           finalBuffer=''
           browserInterim=''
@@ -208,6 +264,7 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
     clearTimeout(timer)
     if(sttMode==='browser'){
       const currentEpoch=epoch
+      if(manual){draw('listening',textLabels.listening);return}
       draw('listening','Listening (browser voice)…')
       startBrowserRecognitionInstance(currentEpoch)
       return
@@ -235,7 +292,7 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
     if(!worklet)return
     reset()
     replyStartedAt=performance.now()
-    const allowBarge=bargeEnabled&&!meetingMode
+    const allowBarge=bargeEnabled&&!meetingMode&&!manual
     // Keep echo-cancelled mic open for hands-free barge-in if enabled
     stream.getAudioTracks()[0].enabled=allowBarge
     worklet.port.postMessage(allowBarge)
@@ -267,9 +324,15 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
     if(active&&mode==='listening'&&(prevMode!==meetingMode||prevDevice!==inputDeviceId||typeof opts.wakeWord==='string'))listen()
   }
 
+  function setSpeechLang(next){
+    if(next===speechLang||!['auto','fr','en'].includes(next))return
+    speechLang=next
+    if(active&&mode==='listening'&&sttMode==='browser')listen()
+  }
+
   function setBargeIn(enabled){
     bargeEnabled=!!enabled
-    if(active&&mode==='reply'&&sttMode==='pcm16'&&stream&&worklet){
+    if(!manual&&active&&mode==='reply'&&sttMode==='pcm16'&&stream&&worklet){
       stream.getAudioTracks()[0].enabled=bargeEnabled
       worklet.port.postMessage(bargeEnabled)
       if(hint)hint.textContent=bargeEnabled?textLabels.replyBarge:textLabels.replyPaused
@@ -283,7 +346,14 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
       if(pendingText)deliverTranscript(pendingText,saveDraft,false)
       return
     }
-    const clip=gate.take()
+    let clip=null
+    if(manual){
+      if(clipFrames.length){
+        lastFrames=clipFrames;clipFrames=[]
+        clip=new Int16Array(lastFrames.length*512)
+        lastFrames.forEach((frame,i)=>clip.set(frame,i*512))
+      }
+    }else clip=gate.take()
     if(!clip)return
     stream.getAudioTracks()[0].enabled=false
     worklet.port.postMessage(false)
@@ -292,7 +362,7 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
     const current=epoch
     draw('transcribing',textLabels.transcribing)
     try{
-      const result=await fetch('/transcribe',{method:'POST',headers:{'X-Meebit':'stage','Content-Type':'application/octet-stream'},body:clip,signal:job.signal})
+      const result=await fetch('/transcribe',{method:'POST',headers:{'X-Meebit':'stage','X-Meebit-Lang':speechLang,'Content-Type':'application/octet-stream'},body:clip,signal:job.signal})
       const data=await result.json().catch(()=>({}))
       if(current!==epoch||job.signal.aborted)return
       controller=null
@@ -335,13 +405,19 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
   const accepting=()=>mode==='listening'||mode==='hearing'||(mode==='reply'&&bargeEnabled)
 
   function sound(block){
-    if(!accepting())return
+    if(manual?mode!=='listening'&&mode!=='hearing':!accepting())return
     let sum=0
     for(const s of block)sum+=s*s
     energy=Math.max(Math.sqrt(sum/block.length)/32768,energy*.77)
     const level=Math.min(1,Math.sqrt(energy*7))
     if(bar)bar.value=level
     onState?.({mode,active,level,pending:!!controller})
+    if(manual){
+      clipFrames.push(block)
+      if(mode==='listening'){if(clipFrames.length>HOLD_PREROLL)clipFrames.shift()}
+      else if(clipFrames.length>=HOLD_MAX)recognize()
+      return
+    }
     detector.postMessage({id:sequence,block},[block.buffer])
   }
 
@@ -425,7 +501,8 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
         sttMode='browser'
         const snd=$('#sound')
         if(snd){snd.setAttribute('aria-pressed','false');snd.textContent='Voice on'}
-        if(ready()){
+        if(held)beginHold()
+        else if(ready()){
           notice('Browser voice input active. Speak, then pause. Say “stop listening” to finish.')
           listen()
         }else{
@@ -441,10 +518,14 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
       }
       sttMode='pcm16'
       ctx=new AudioContext()
-      await ctx.resume()
-      if(current!==epoch)return
-      draw('opening','Starting local speech detection…')
-      await loadDetector(opening.signal)
+      // Touching the button isn't a full click yet, so resuming may only succeed when it is released.
+      if(manual)ctx.resume().catch(()=>{})
+      else{
+        await ctx.resume()
+        if(current!==epoch)return
+        draw('opening','Starting local speech detection…')
+        await loadDetector(opening.signal)
+      }
       if(current!==epoch)return
       draw('opening','Allow microphone access…')
       const audioConstraints={
@@ -478,7 +559,8 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
       worklet.connect(ctx.destination)
       const snd=$('#sound')
       if(snd){snd.setAttribute('aria-pressed','false');snd.textContent='Voice on'}
-      if(ready()){
+      if(held)beginHold()
+      else if(ready()){
         notice(meetingMode?`Wake mode active. Say “${wakeWord}” to begin.`:'Speak, then pause. Say “stop listening” to finish.')
         listen()
       }
@@ -498,7 +580,7 @@ export function microphone({submit,draft,stop,barge,finish,notice,ready,onMeetin
   document.addEventListener('visibilitychange',()=>{if(document.hidden&&active&&!meetingMode)finishMic(true)})
   draw('off','')
   return {
-    start,end,finishMic,pause,resume,setBargeIn,setMeetingMode,setPauseMs,
+    start,end,press,letGo,finishMic,pause,resume,setSpeechLang,setBargeIn,setMeetingMode,setPauseMs,
     get active(){return active},
     get meetingMode(){return meetingMode},
     get listening(){return mode==='listening'},

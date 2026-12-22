@@ -209,6 +209,35 @@ export function sanitizeImages(raw){
   return out
 }
 
+// Models sometimes write bare quotes inside a string: {"line":"say "hi" now"}. A quote only ends a string when
+// what follows fits the JSON structure at that point; escape the others.
+export function repairJson(raw){
+  const stack=[]
+  let out='', key=false
+  for(let i=0;i<raw.length;i++){
+    const ch=raw[i]
+    if(ch!=='"'){
+      if(ch==='{'||ch==='['){stack.push(ch);key=ch==='{'}
+      else if(ch==='}'||ch===']'){stack.pop();key=false}
+      else if(ch===',')key=stack.at(-1)==='{'
+      else if(ch===':')key=false
+      out+=ch
+      continue
+    }
+    const ends=key?/^\s*:/:stack.at(-1)==='['?/^\s*(?:\]|,\s*["[{\d\-tfn])/:/^\s*(?:\}|,\s*"\w+"\s*:)/
+    out+='"'
+    for(i++;i<raw.length;i++){
+      const c=raw[i]
+      if(c==='\\'){out+=c+(raw[++i]??'');continue}
+      if(c==='"'){
+        if(ends.test(raw.slice(i+1))){out+='"';break}
+        out+='\\"'
+      }else out+=c==='\n'?'\\n':c==='\r'?'':c==='\t'?'\\t':c
+    }
+  }
+  return out
+}
+
 export function extractJsonObject(text){
   const raw=String(text||'').trim()
   if(!raw)return null
@@ -216,7 +245,14 @@ export function extractJsonObject(text){
   const fenced=raw.match(/```(?:json)?\s*([\s\S]*?)```/i)
   if(fenced){try{return JSON.parse(fenced[1].trim())}catch{}}
   const start=raw.indexOf('{'), end=raw.lastIndexOf('}')
-  if(start>=0&&end>start){try{return JSON.parse(raw.slice(start,end+1))}catch{}}
+  if(start>=0&&end>start){
+    const body=raw.slice(start,end+1)
+    try{return JSON.parse(body)}catch{}
+    try{return JSON.parse(repairJson(body))}catch{}
+  }
+  // Broken beyond repair: keep the spoken line, never read raw JSON aloud.
+  const line=start>=0?extractStreamingLine(raw)?.text.trim():''
+  if(line)return {line,answer:'',moves:['speak'],delivery:'moving',onBell:false,mood:'neutral'}
   return null
 }
 

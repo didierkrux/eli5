@@ -27,6 +27,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {extname,join} from 'node:path'
 import {valid} from './app/actions.js'
 import {normalizeVisual} from './prompt.mjs'
+import {accessFromEnv,createAccess,isRemote} from './access.mjs'
 
 const ENGINE_ROOT=fileURLToPath(new URL('.',import.meta.url))
 loadEnvFiles(ENGINE_ROOT)
@@ -44,8 +45,11 @@ const execute=promisify(execFile)
 const mime={
   '.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css',
   '.json':'application/json','.glb':'model/gltf-binary','.mjs':'text/javascript',
-  '.wasm':'application/wasm','.onnx':'application/octet-stream'
+  '.wasm':'application/wasm','.onnx':'application/octet-stream',
+  '.png':'image/png','.webmanifest':'application/manifest+json'
 }
+
+const withoutPaths=({model,poses,binary,baseUrl,...rest}={})=>({...rest,...(poses?{poses:true}:{}),...(model&&!String(model).includes('/')?{model}:{})})
 
 export async function isPlannerAvailable(){
   try{
@@ -248,6 +252,7 @@ function serve(port,opts={}){
   const customSpeak=typeof opts.speech?.speak==='function'?opts.speech.speak:null
   const profileDefaultBrain=opts.profile?.defaultBrain||null
   const bindHost=typeof opts.host==='string'&&opts.host.trim()?opts.host.trim():'127.0.0.1'
+  const lock=opts.access||null
   let boundPort=port
   let host=bindHost+':'+boundPort, origin='http://'+host
   const extraOrigins=Array.isArray(opts.allowedOrigins)&&opts.allowedOrigins.length?opts.allowedOrigins:null
@@ -255,7 +260,7 @@ function serve(port,opts={}){
     const loopbackOrigins=(bindHost==='127.0.0.1'||bindHost==='localhost')
       ? [`http://127.0.0.1:${boundPort}`,`http://localhost:${boundPort}`]
       : [origin]
-    const allowedOriginSet=new Set([...loopbackOrigins,...(extraOrigins||[])])
+    const allowedOriginSet=new Set([...loopbackOrigins,...(extraOrigins||[]),...(lock?[lock.origin]:[])])
     const allowedHostSet=new Set([...allowedOriginSet].map(o=>{try{return new URL(o).host}catch{return ''}}).filter(Boolean))
     return {allowedOriginSet,allowedHostSet}
   }
@@ -263,6 +268,9 @@ function serve(port,opts={}){
   const viewers=new Set()
   const webcamViewers=new Set()
   hubs.add(viewers)
+  // Phones on the hosted address only hear about lesson progress, never projects, memories or alerts.
+  const remoteViewers=new Set()
+  hubs.add(remoteViewers)
   let latest=null
   const localBroadcast=payload=>{
     const line='data: '+JSON.stringify(payload)+'\n\n'
@@ -288,6 +296,11 @@ function serve(port,opts={}){
     if(!hostOk || (!navigation&&foreign))return send(403,{})
     try {
       const path=req.url
+      const remote=isRemote(req)&&!extraOrigins
+      if(remote){
+        if(!lock)return send(403,{})
+        if(await lock.guard(req,res,pathname,send))return
+      }
       if(customRoutes){
         const handled=await customRoutes(req,res,{pathname,reqUrl,send,origin:reqOrigin,bridge:activeBridge,memory:activeMemory,broadcast:localBroadcast})
         if(handled)return
@@ -302,6 +315,18 @@ function serve(port,opts={}){
         }
         if(pathname==='/bootstrap'){
           const snap=await activeMemory.snapshot()
+          if(remote){
+            const [voices,brains,character,serverStt]=await Promise.all([
+              listVoices(),activeBridge.statusInfo(),getCharacter(snap.characterId),
+              customTranscribe?true:isServerSttAvailable()
+            ])
+            return send(200,{
+              bootId:BOOT_ID,defaultCharacterId:character.id,characters:[withoutPaths(character)],
+              memory:{characterId:snap.characterId,voice:snap.voice,bargeIn:snap.bargeIn,tutor:snap.tutor},
+              voices,brains:{claude:withoutPaths(brains.claude),defaultBrain:'claude'},defaultBrain:'claude',
+              capabilities:{serverTts:customSpeak?true:isServerTtsAvailable(),serverStt}
+            })
+          }
           const [voices,brains,projCtx,chars,serverStt,macosPlanner]=await Promise.all([
             listVoices(),
             activeBridge.statusInfo(),
@@ -346,6 +371,12 @@ function serve(port,opts={}){
         if(pathname==='/events'&&reqUrl.searchParams.get('v')==='4'){
           res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'})
           res.write(': connected\n\n')
+          if(remote){
+            const viewer={write:line=>{if(line.startsWith('data: {"type":"tutor"'))res.write(line)}}
+            remoteViewers.add(viewer)
+            res.on('close',()=>remoteViewers.delete(viewer))
+            return
+          }
           if(reqUrl.searchParams.get('role')==='webcam'){
             webcamViewers.add(res)
             res.on('close',()=>{webcamViewers.delete(res)})
@@ -379,7 +410,7 @@ function serve(port,opts={}){
           const bytes=await readFile(info.poses)
           res.writeHead(200,{'Content-Type':mime['.json']});return res.end(bytes)
         }
-        if(pathname==='/character.json')return send(200,activeChar)
+        if(pathname==='/character.json')return send(200,remote?withoutPaths(activeChar):activeChar)
         if(!/^\/[a-zA-Z0-9_.\/-]*$/.test(pathname)||pathname.includes('..'))return send(404,{})
         let filePath=null
         if(pathname==='/body.glb'){
@@ -442,6 +473,15 @@ function serve(port,opts={}){
           return await activeBridge.route('/brain/config',data,req,res,send,reqOrigin)
         }catch(e){
           return send(400,{error:e.message||'Could not save brain configuration.'})
+        }
+      }
+      if(remote){
+        if(pathname==='/state'||pathname==='/webcam/sync')return send(200,{})
+        // From a phone, the AI can only talk: no files, no commands, no approvals.
+        if(pathname==='/brain/open')data.brain='claude'
+        if(pathname==='/brain/turn'){
+          data.interactive=false
+          data.state={...(data.state&&typeof data.state==='object'?data.state:{}),disableTools:true}
         }
       }
       if(path.startsWith('/codex/')||path.startsWith('/brain/'))return await activeBridge.route(path,data,req,res,send,reqOrigin)
@@ -637,8 +677,9 @@ function serve(port,opts={}){
   return {server,bridge:activeBridge,memory:activeMemory,close:()=>{server.close();activeBridge.closeAll()}}
 }
 
-export function createServer({port:customPort=port,optional=false,appDir=null,stateDir=null,profile=null,hooks=null,routes=null,speech=null,host='127.0.0.1',allowedOrigins=null}={}){
-  if(appDir||stateDir||profile||hooks||routes||speech||host!=='127.0.0.1'||allowedOrigins){
+export function createServer({port:customPort=port,optional=false,appDir=null,stateDir=null,profile=null,hooks=null,routes=null,speech=null,host='127.0.0.1',allowedOrigins=null,access=null}={}){
+  if(access)access=createAccess(access)
+  if(appDir||stateDir||profile||hooks||routes||speech||host!=='127.0.0.1'||allowedOrigins||access){
     const mem=new MemoryStore(stateDir?join(stateDir,'memory.json'):undefined)
     let customBridge
     customBridge=createBridge({
@@ -654,11 +695,11 @@ export function createServer({port:customPort=port,optional=false,appDir=null,st
       turnLogPath:stateDir?join(stateDir,'turns.jsonl'):null,
       speak:speech?.speak||null
     })
-    return serve(customPort,{optional,appDir,memory:mem,bridge:customBridge,watchers,routes,profile,speech,host,allowedOrigins})
+    return serve(customPort,{optional,appDir,memory:mem,bridge:customBridge,watchers,routes,profile,speech,host,allowedOrigins,access})
   }
   return serve(customPort,{optional})
 }
 
 if(isMain){
-  serve(port)
+  serve(port,{access:accessFromEnv()})
 }

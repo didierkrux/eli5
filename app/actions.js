@@ -17,6 +17,12 @@ export function valid(plan) {
 }
 export const places={Blue:-1.55,Red:1.55,Center:0,Desk:-1.10}
 
+// Blanks out quoted phrases (same length) so a speech cut never lands inside one: in a French
+// line the quoted English is read by another voice, which needs both of its quote marks.
+export function maskQuotes(text){
+  return text.replace(/“[^”]*(?:”|$)|(?<![^\s(])"[^"]*(?:"|$)/g,q=>'_'.repeat(q.length))
+}
+
 // Single shared speech splitter used by both backend pre-synthesis and frontend playback.
 // Never cuts mid-sentence for lines <= 240 chars unless a real sentence boundary exists.
 export function splitSpeech(raw){
@@ -26,7 +32,8 @@ export function splitSpeech(raw){
   let first=true
   while(text.length>(first?105:240)){
     const limit=first?160:240
-    const prefix=text.slice(0,Math.min(limit,text.length))
+    const masked=maskQuotes(text)
+    const prefix=masked.slice(0,Math.min(limit,text.length))
     const sentence=first
       ? prefix.match(/[.!?]\s/)?.index
       : [...prefix.matchAll(/[.!?]\s/g)].at(-1)?.index
@@ -36,8 +43,8 @@ export function splitSpeech(raw){
       : -1
     if(at<=0){
       if(text.length<=240)break
-      const hard=text.slice(0,240)
-      at=hard.lastIndexOf(' ')
+      at=masked.slice(0,240).lastIndexOf(' ')
+      if(at<60)at=text.slice(0,240).lastIndexOf(' ')
       if(at<=0)at=240
     }
     parts.push(text.slice(0,at).trim())

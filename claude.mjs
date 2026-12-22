@@ -250,8 +250,12 @@ export class ClaudeBrain {
       '--no-session-persistence',
       '--system-prompt',systemPrompt
     ]
-    if(disableTools)args.push('--tools','')
+    // Without tools, also skip MCP servers, whose tools --tools does not cover.
+    if(disableTools)args.push('--tools','','--strict-mcp-config')
     if(model)args.push('--model',model)
+    // Lower effort means less silent thinking before the character starts to speak.
+    const effort=String(this.env.ANTHROPIC_EFFORT||'').trim().toLowerCase()
+    if(['low','medium','high','xhigh','max'].includes(effort))args.push('--effort',effort)
 
     return await new Promise((resolve,reject)=>{
       const child=spawn(cliBin,args,{

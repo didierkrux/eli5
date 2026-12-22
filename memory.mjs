@@ -11,7 +11,7 @@ const defaults=()=>({
   characterId:DEFAULT_MEEBIT_ID,
   wallet:null,
   ownedIds:[],
-  voice:'Daniel',
+  voice:'Français',
   bargeIn:true,
   brain:'auto',
   project:basename(process.cwd()),
@@ -42,7 +42,7 @@ export class MemoryStore {
           ? (raw.wallet?raw.wallet.toLowerCase():null)
           : null,
         ownedIds:Array.isArray(raw.ownedIds)?raw.ownedIds.filter(n=>Number.isInteger(n)&&n>=1&&n<=20000).slice(0,20):[],
-        voice:typeof raw.voice==='string'&&/^[A-Za-z0-9 ()_-]{1,40}$/.test(raw.voice)?raw.voice:base.voice,
+        voice:typeof raw.voice==='string'&&/^[\p{L}\p{N} ()_-]{1,40}$/u.test(raw.voice)?raw.voice:base.voice,
         bargeIn:typeof raw.bargeIn==='boolean'?raw.bargeIn:base.bargeIn,
         brain:typeof raw.brain==='string'&&VALID_BRAINS.has(raw.brain)?raw.brain:'auto',
         project:typeof raw.project==='string'&&raw.project.trim()&&raw.project.length<=120?raw.project.trim():base.project,
@@ -130,7 +130,7 @@ export class MemoryStore {
     if(Array.isArray(patch.ownedIds)){
       this.data.ownedIds=[...new Set(patch.ownedIds.filter(n=>Number.isInteger(n)&&n>=1&&n<=20000))].slice(0,20)
     }
-    if(typeof patch.voice==='string'&&/^[A-Za-z0-9 ()_-]{1,40}$/.test(patch.voice))this.data.voice=patch.voice
+    if(typeof patch.voice==='string'&&/^[\p{L}\p{N} ()_-]{1,40}$/u.test(patch.voice))this.data.voice=patch.voice
     if(typeof patch.bargeIn==='boolean')this.data.bargeIn=patch.bargeIn
     if(typeof patch.brain==='string'&&VALID_BRAINS.has(patch.brain))this.data.brain=patch.brain
     if(typeof patch.project==='string'&&patch.project.trim()&&patch.project.length<=120)this.data.project=patch.project.trim()

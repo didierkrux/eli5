@@ -1,6 +1,8 @@
-# Walter
+# Elliot
 
-**Walter** is MeebCo's open-source, **voice-first** interactive 3D Meebit interface that runs locally in your browser. Click **Talk** (or type) to speak with a 3D Meebit featuring live MeebMouth lip-sync, expressive gestures, a 3D studio monitor for charts and flow diagrams, workspace watchers, pluggable AI brains (including signed-in **Claude Code CLI** and **Codex CLI**), and a built-in **MCP server** for Claude Desktop and Cursor — with **zero `npm install`**, **zero external CDN fetches**, and **zero API keys required** to start.
+**Elliot** is a voice-only English teacher for French speakers, played by an elephant Meebit. Tap an exercise, hold the button to speak, release to send. He explains in French, reads English phrases in an English voice, corrects your sentences and shows words and grammar on a board. It works on a phone and installs as an app: see [English Lessons on Your Phone](#english-lessons-on-your-phone).
+
+It is built on MeebCo's open-source [Walter](https://github.com/MeebCo/walter-public), an interactive 3D Meebit interface. Add `?full=1` to the address for all of Walter's tools, which the rest of this README describes.
 
 ---
 
@@ -9,7 +11,7 @@
 **Requirements:** Node.js `>= 20.10.0` (22 LTS recommended) and a modern browser. Works on macOS, Windows, and Linux.
 
 ```bash
-git clone https://github.com/MeebCo/walter-public.git
+git clone https://github.com/didierkrux/walter-public.git
 cd walter-public
 npm start
 ```
@@ -33,6 +35,8 @@ All four compressed 3D treasury models (~2.0 MB total) are bundled directly in `
 | **Meebit #8614** | Bundled | Male Human + MeebMouth | `assets/08614.glb` |
 | **Meebit #8473** | Bundled | Female Human + MeebMouth | `assets/08473.glb` |
 | **Meebit #14155** | Bundled | Female Human + MeebMouth | `assets/14155.glb` |
+
+Elliot is Meebit #19522 (`assets/19522.glb`). Set `MEEBIT_ID=19522` in `.env.local` to start with him. The models of #19522 and #11752 belong to their holder and are not covered by the MIT License.
 
 Switch between bundled Meebits live from the character picker in the top bar.
 
@@ -153,6 +157,47 @@ This is an early, hackable setup we built so a 3D Meebit can join a live Google 
    - In the Meebit's Google Meet window, pick **Camera:** `OBS Virtual Camera`, **Microphone:** `BlackHole 16ch`, **Speaker:** `BlackHole 2ch`.
    - In Walter's **Meet** dialog, set **Listen from:** `BlackHole 2ch`, **Speak to:** `BlackHole 16ch`, turn on **Meeting Mode**, and click **Test Voice → Meet Mic**.
 4. **Live Call Guardrail:** While Meeting Mode is active, Walter only responds when addressed by the wake phrase (default `"hey walter"`, plus an optional follow-up window) and blocks unapproved memory writes or workspace commands from call audio.
+
+---
+
+## English Lessons on Your Phone
+
+The page is a voice-only English course for French speakers: tap an exercise, hold the button to speak, release to send. Add `?full=1` to the address to get every tool and setting back.
+
+To use it away from your desk, this Mac stays the server and a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) gives it an `https` address, which phones require for the microphone. Claude (through the signed-in Claude Code CLI), the voices and speech recognition all keep running on the Mac.
+
+**You need:** macOS with the native helpers built (`npm run build:macos`), a domain on Cloudflare, and `cloudflared` (`brew install cloudflared`).
+
+1. Sign in and create the tunnel, once:
+
+   ```bash
+   cloudflared tunnel login
+   cloudflared tunnel create lessons
+   cloudflared tunnel route dns lessons lessons.example.com
+   ```
+
+2. Add the address and a code of at least 8 characters to `.env.local`:
+
+   ```bash
+   PUBLIC_ORIGIN=https://lessons.example.com
+   ACCESS_CODE=<YOUR_CODE>
+   ```
+
+3. Start the app and the tunnel, each in its own terminal:
+
+   ```bash
+   npm start
+   cloudflared tunnel run --url http://127.0.0.1:8799 lessons
+   ```
+
+4. Open the address on your phone and enter the code. To install the app, use **Share → Add to Home Screen** in Safari, or **Install app** in Chrome's menu. On iPhone, the installed app may ask for the code once more.
+
+**Good to know**
+- The Mac must stay awake and online. `caffeinate -s npm start` prevents sleep while it is plugged in.
+- A device stays unlocked for 30 days. Changing `ACCESS_CODE` and restarting locks every device again. Five wrong codes block a visitor for 15 minutes.
+- The public address only serves the lesson. Commands, projects, memories, wallet, Meet and settings answer only on the Mac, and the AI runs without tools.
+- Without both settings, only the Mac itself can open the app.
+- Keep this for your own use. To let other people in, use an Anthropic API key instead of your Claude subscription ([terms](https://code.claude.com/docs/en/legal-and-compliance)).
 
 ---
 

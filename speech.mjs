@@ -22,23 +22,40 @@ export function isServerTtsAvailable(){
   return process.platform==='darwin'&&(isExecutableSync(speakBin)||isExecutableSync('/usr/bin/say'))
 }
 
-let cachedVoices=null
+// "Français" always means the most natural French voice installed: Premium, then Enhanced, then standard.
+export const FRENCH_AUTO='Français'
+let frenchVoices=[]
+export async function isFrenchVoice(name){
+  if(name===FRENCH_AUTO)return true
+  await listVoices()
+  return frenchVoices.includes(name)
+}
+
+let cachedVoices=null, cachedAt=0
 export async function listVoices(){
-  if(cachedVoices)return cachedVoices
+  // Re-check now and then so a voice downloaded in System Settings is picked up without a restart.
+  if(cachedVoices&&Date.now()-cachedAt<60000)return cachedVoices
+  cachedAt=Date.now()
   if(process.platform!=='darwin'){
     cachedVoices=['Browser Default']
     return cachedVoices
   }
   try{
     const {stdout}=await run('/usr/bin/say',['-v','?'],{timeout:5000})
-    const available=new Set()
+    const available=new Set(), french=[]
     for(const line of stdout.split('\n')){
       const m=line.match(/^(.+?)\s+en[_-][A-Z]{2}\b/)
       if(m)available.add(m[1].trim())
+      // Leave out the old synthetic (Eloquence) voices. macOS adds "(French (France))" to a name when it has several versions.
+      const f=line.match(/^(.+?)\s+(fr[_-][A-Z]{2})\b/)
+      const name=f?.[1].replace(/\s*\((?:French|français)\b.*$/i,'').trim()
+      if(name&&!/^(?:Eddy|Flo|Grandma|Grandpa|Jacques|Reed|Rocko|Sandy|Shelley)\b/.test(name)&&!french.some(v=>v.name===name))french.push({name,region:f[2]})
     }
     const list=preferredVoices.filter(v=>available.has(v))
     if(!list.includes('Daniel'))list.unshift('Daniel')
-    cachedVoices=list
+    const score=v=>(/premium/i.test(v.name)?4:/enhanced|optimis/i.test(v.name)?2:0)+(v.region.endsWith('FR')?1:0)
+    frenchVoices=french.sort((a,b)=>score(b)-score(a)).map(v=>v.name)
+    cachedVoices=frenchVoices.length?[...list,FRENCH_AUTO,...frenchVoices]:list
   }catch{
     cachedVoices=['Daniel']
   }
@@ -325,14 +342,47 @@ export function fastMouthCues(wavBuffer){
   return cues.length?cues:[{start:0,end:Number((totalFrames/sampleRate).toFixed(2)),value:'X'}]
 }
 
+function wavPcm(wav){
+  let rate=22050
+  for(let at=12;at+8<=wav.length;){
+    const id=wav.toString('ascii',at,at+4), size=wav.readUInt32LE(at+4)
+    if(id==='fmt ')rate=wav.readUInt32LE(at+12)
+    if(id==='data')return {rate,pcm:wav.subarray(at+8,Math.min(wav.length,at+8+size))}
+    at+=8+size+(size%2)
+  }
+  return {rate,pcm:Buffer.alloc(0)}
+}
+
+// In a French line, phrases in “curly quotes” are English: read them with an English voice and join the clips.
+async function bilingualVoice(line,speaker,options){
+  const parts=line.split(/(“[^”]+”)/).filter(p=>/[\p{L}\p{N}]/u.test(p))
+  const clips=[]
+  for(const part of parts){
+    const english=part.startsWith('“')
+    const clip=await voice(english?part.slice(1,-1):part,english?'Daniel':speaker,options)
+    clips.push(wavPcm(Buffer.from(clip.audio,'base64')))
+  }
+  const rate=clips[0].rate
+  if(clips.some(c=>c.rate!==rate))throw new Error('Voices use different sample rates.')
+  const gap=Buffer.alloc(Math.round(rate*.12)*2)
+  const wav=pcm16ToWav(Buffer.concat(clips.flatMap((c,i)=>i?[gap,c.pcm]:[c.pcm])),rate,1)
+  const mouthCues=fastMouthCues(wav)
+  return {audio:wav.toString('base64'),mouthCues,cues:mouthCues,voice:speaker}
+}
+
 export async function voice(line,speaker='Daniel',{lipSync='fast'}={}){
   const cleanLine=String(line||'').replace(/[\[\]\x00-\x1f]/g,' ').trim()
+  // Some models write straight quotes instead of curly ones.
+  const quoted=cleanLine.replace(/"([^"]+)"/g,'“$1”')
+  if(/“[^”]*\p{L}[^”]*”/u.test(quoted)&&isServerTtsAvailable()&&await isFrenchVoice(speaker)){
+    try{return await bilingualVoice(quoted,speaker,{lipSync})}catch{}
+  }
   if(!isServerTtsAvailable()){
     const cues=estimateCues(cleanLine)
     return {fallback:'browser',line:cleanLine,cues,mouthCues:cues}
   }
   const voices=await listVoices()
-  const chosen=voices.includes(speaker)?speaker:'Daniel'
+  const chosen=speaker===FRENCH_AUTO?(frenchVoices[0]||'Daniel'):voices.includes(speaker)?speaker:'Daniel'
   const rhubarbBin=typeof process.env.RHUBARB_BIN==='string'?process.env.RHUBARB_BIN.trim():''
 
   // Fast path: persistent warm Swift AVSpeechSynthesizer (~35ms)
