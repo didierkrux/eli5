@@ -1,7 +1,7 @@
 import {access,mkdtemp,rm,readFile,writeFile} from 'node:fs/promises'
 import {accessSync,constants} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,resolve as resolvePath} from 'node:path'
 import {execFile,spawn} from 'node:child_process'
 import {promisify} from 'node:util'
 import {createInterface} from 'node:readline'
@@ -22,7 +22,7 @@ export function isServerTtsAvailable(){
   return process.platform==='darwin'&&(isExecutableSync(speakBin)||isExecutableSync('/usr/bin/say'))
 }
 
-// "Français" always means the most natural French voice installed: Premium, then Enhanced, then standard.
+// "Français" always means the most natural French voice installed: Elliot's own (voice/install.sh), then Apple's Premium, then Enhanced, then standard.
 export const FRENCH_AUTO='Français'
 let frenchVoices=[]
 export async function isFrenchVoice(name){
@@ -80,6 +80,69 @@ export function pcm16ToWav(pcmBuffer,sampleRate=22050,channels=1){
   header.writeUInt32LE(pcmBuffer.length,40)
   return Buffer.concat([header,pcmBuffer])
 }
+
+// Elliot's natural voice: one neural voice for French and English, run on this computer (voice/install.sh).
+const naturalDir=resolvePath(process.env.ELLIOT_VOICE_DIR||fileURLToPath(new URL('./work/voice',import.meta.url)))
+const naturalPython=join(naturalDir,'venv/bin/python')
+const naturalWorker=fileURLToPath(new URL('./voice/worker.py',import.meta.url))
+export const isNaturalVoiceAvailable=()=>isExecutableSync(naturalPython)&&process.env.ELLIOT_VOICE!=='off'
+
+// “Quoted” phrases in a French line are English.
+export function speechParts(line){
+  return line.split(/(“[^”]+”)/).filter(p=>/[\p{L}\p{N}]/u.test(p)).map(p=>p.startsWith('“')?{lang:'en',text:p.slice(1,-1).trim()}:{lang:'fr',text:p.replace(/^[\s.,;:!?…]+/,'').trim()})
+}
+
+class NaturalSpeaker {
+  constructor(){this.proc=null;this.ready=null;this.pending=new Map();this.retryAt=0}
+
+  ensure(){
+    if(this.ready)return this.ready
+    if(!isNaturalVoiceAvailable()||Date.now()<this.retryAt)return Promise.resolve(false)
+    const proc=spawn(naturalPython,[naturalWorker],{stdio:['pipe','pipe','ignore'],env:{...process.env,SUPERTONIC_CACHE_DIR:join(naturalDir,'model')}})
+    this.proc=proc
+    this.ready=new Promise(resolve=>{
+      const timer=setTimeout(()=>this.reset(proc),20000)
+      const settle=ok=>{clearTimeout(timer);resolve(ok)}
+      createInterface({input:proc.stdout}).on('line',line=>{
+        let msg
+        try{msg=JSON.parse(line)}catch{return}
+        if(msg.ready)return settle(true)
+        const job=this.pending.get(msg.id)
+        if(!job)return
+        clearTimeout(job.timer)
+        this.pending.delete(msg.id)
+        if(msg.pcmBase64)job.resolve({sampleRate:msg.sampleRate,pcm:Buffer.from(msg.pcmBase64,'base64')})
+        else job.reject(new Error(msg.error||'Natural voice failed'))
+      })
+      const gone=()=>{settle(false);this.reset(proc)}
+      proc.stdin.on('error',()=>{})
+      proc.once('error',gone)
+      // Never keep the app open just for the voice.
+      proc.unref();proc.stdin.unref?.();proc.stdout.unref?.()
+      proc.once('exit',gone)
+    })
+    return this.ready
+  }
+
+  reset(proc=this.proc){
+    if(!proc||proc!==this.proc)return
+    this.proc=null;this.ready=null;this.retryAt=Date.now()+30000
+    proc.kill('SIGTERM')
+    for(const job of this.pending.values()){clearTimeout(job.timer);job.reject(new Error('Natural voice stopped'))}
+    this.pending.clear()
+  }
+
+  async speak(parts){
+    if(!parts.length||!await this.ensure()||!this.proc)return null
+    const id=randomUUID().slice(0,8), proc=this.proc
+    return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>this.reset(proc),25000)
+      this.pending.set(id,{resolve,reject,timer})
+      proc.stdin.write(JSON.stringify({id,parts})+'\n')
+    })
+  }
+}
+const naturalSpeaker=new NaturalSpeaker()
 
 // Persistent warm Swift AVSpeechSynthesizer worker (~35ms per line vs ~500-850ms for /usr/bin/say)
 class FastSpeaker {
@@ -162,9 +225,10 @@ class FastSpeaker {
 
 const fastSpeaker=new FastSpeaker()
 export function warmupVoice(){
-  if(process.platform==='darwin')fastSpeaker.ensure().catch(()=>{})
+  if(isNaturalVoiceAvailable())naturalSpeaker.ensure()
+  else if(process.platform==='darwin')fastSpeaker.ensure().catch(()=>{})
 }
-export function shutdownVoice(){fastSpeaker.close();stopDevicePlayback()}
+export function shutdownVoice(){naturalSpeaker.reset();fastSpeaker.close();stopDevicePlayback()}
 
 // Optional warm macOS CoreAudio output daemon for routing TTS to virtual audio devices (e.g. BlackHole 16ch)
 let warmPlayer=null
@@ -374,6 +438,15 @@ export async function voice(line,speaker='Daniel',{lipSync='fast'}={}){
   const cleanLine=String(line||'').replace(/[\[\]\x00-\x1f]/g,' ').trim()
   // Some models write straight quotes instead of curly ones.
   const quoted=cleanLine.replace(/"([^"]+)"/g,'“$1”')
+  if(speaker===FRENCH_AUTO){
+    try{
+      const spoken=await naturalSpeaker.speak(speechParts(quoted))
+      if(spoken?.pcm.length){
+        const wav=pcm16ToWav(spoken.pcm,spoken.sampleRate,1), mouthCues=fastMouthCues(wav)
+        return {audio:wav.toString('base64'),mouthCues,cues:mouthCues,voice:speaker}
+      }
+    }catch{}
+  }
   if(/“[^”]*\p{L}[^”]*”/u.test(quoted)&&isServerTtsAvailable()&&await isFrenchVoice(speaker)){
     try{return await bilingualVoice(quoted,speaker,{lipSync})}catch{}
   }

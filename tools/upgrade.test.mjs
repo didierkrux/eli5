@@ -7,7 +7,7 @@ import {valid,splitSpeech} from '../app/actions.js'
 import {endpoint} from '../app/endpoint.js'
 import {parseTranscript} from '../app/history.js'
 import {actions,buildInstructions,normalizeReply,normalizeVisual,extractStreamingLine,firstSpeechChunk} from '../prompt.mjs'
-import {pcm16ToWav,fastMouthCues,estimateCues} from '../speech.mjs'
+import {pcm16ToWav,fastMouthCues,estimateCues,speechParts} from '../speech.mjs'
 import {
   DEFAULT_MEEBIT_ID,
   BUNDLED_MEEBITS,
@@ -1045,4 +1045,10 @@ test('bare quotes inside a model reply are repaired instead of read aloud as raw
   assert.equal(extractStreamingLine('{"line":"On dit "my na').text,'On dit "my na')
   assert.deepEqual(extractStreamingLine('{"line":"Hello friend."'),{text:'Hello friend.',complete:false})
   assert.equal(extractJsonObject('{"line":"Bonjour "toi", et "vous". Ça va ?","moves":["speak"').line,'Bonjour "toi", et "vous". Ça va ?')
+})
+
+test('the natural voice reads quoted phrases as English and the rest as French',()=>{
+  assert.deepEqual(speechParts('On dit : “I am hungry.” À toi !'),[{lang:'fr',text:'On dit :'},{lang:'en',text:'I am hungry.'},{lang:'fr',text:'À toi !'}])
+  assert.deepEqual(speechParts('“Good evening!” … “Welcome!”'),[{lang:'en',text:'Good evening!'},{lang:'en',text:'Welcome!'}])
+  assert.deepEqual(speechParts('…'),[])
 })

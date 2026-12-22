@@ -196,6 +196,16 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
 
 4. Open the address on your phone and enter the code. To install the app, use **Share → Add to Home Screen** in Safari, or **Install app** in Chrome's menu. On iPhone, the installed app may ask for the code once more.
 
+### A Natural Voice
+
+By default Elliot uses the voices built into macOS. For a much more natural voice that speaks both French and English, run this once and restart (needs Python 3.10+ and about 600 MB in `work/voice`):
+
+```bash
+npm run build:voice
+```
+
+It uses [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (code MIT, model OpenRAIL-M, whose terms require saying that the speech is machine generated). It runs entirely on your Mac. Optional settings in `.env.local`: `ELLIOT_VOICE` (`M1` to `M5`, `F1` to `F5`, or `off`; default `M2`) and `ELLIOT_VOICE_STEPS` (default `8`; lower is faster, higher is finer).
+
 **Good to know**
 - The Mac must stay awake and online. `caffeinate -s npm start` prevents sleep while it is plugged in.
 - A device stays unlocked for 30 days. Changing `ACCESS_CODE` and restarting locks every device again. Five wrong codes block a visitor for 15 minutes.

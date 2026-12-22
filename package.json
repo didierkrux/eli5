@@ -13,6 +13,7 @@
     "test": "node --test tools/*.test.mjs",
     "smoke": "node tools/upgrade-verify.mjs",
     "agent": "node agent.mjs",
-    "build:macos": "sh macos/build.sh"
+    "build:macos": "sh macos/build.sh",
+    "build:voice": "sh voice/install.sh"
   }
 }
