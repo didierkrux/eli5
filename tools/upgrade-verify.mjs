@@ -40,7 +40,9 @@ async function waitForServer(){
 try{
   const boot=await waitForServer()
   const ids=boot.characters.map(c=>c.id)
-  assert.deepEqual(ids,[5061,8614,8473,14155])
+  // The four bundled Meebits come first, then every model found in assets/ (which may include the user's own).
+  assert.deepEqual(ids.slice(0,4),[5061,8614,8473,14155])
+  for(const id of [11752,19522])assert.ok(ids.includes(id),`Meebit ${id} should be listed`)
   assert.equal(boot.defaultCharacterId,5061)
   assert.equal(boot.bundledLimit,4)
   assert.ok(boot.brains?.demo&&boot.brains?.claude&&boot.brains?.gemini&&boot.brains?.openai&&boot.brains?.codex)
@@ -114,15 +116,17 @@ try{
   await fetch(`${base}/watch/${watcher.id}`,{method:'DELETE'})
   console.log('✓ /watch failing alert & cleanup')
 
-  // Bundled GLB assets (male + female) & poses + non-bundled authorization gate
-  for(const id of [5061,8614,8473,14155]){
+  // Shipped GLB assets & poses + non-bundled authorization gate
+  for(const id of [5061,8614,8473,14155,11752,19522]){
     assert.equal((await fetch(`${base}/body/${id}.glb`)).status,200,`body ${id} should be 200`)
-    assert.equal((await fetch(`${base}/poses/${id}.json`)).status,200,`poses ${id} should be 200`)
+    // The elephant (19522) has no MeebMouth poses: his trunk moves instead.
+    const poses=id===19522?404:200
+    assert.equal((await fetch(`${base}/poses/${id}.json`)).status,poses,`poses ${id} should be ${poses}`)
   }
   assert.equal((await fetch(`${base}/body/4506.glb`)).status,403)
   assert.equal((await fetch(`${base}/body/8506.glb`)).status,403)
   assert.equal((await fetch(`${base}/body/9999.glb`)).status,403)
-  console.log('✓ /body & /poses for all 4 bundled Meebits + authorization gate')
+  console.log('✓ /body & /poses for all 6 shipped Meebits + authorization gate')
 
   console.log('\nAll smoke checks passed!')
 }finally{

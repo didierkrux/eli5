@@ -27,7 +27,7 @@ Out of the box — with no packages installed and no API keys configured — **M
 
 ## Bundled Meebits
 
-All four compressed 3D treasury models (~2.0 MB total) are bundled directly in `assets/` — **zero external CDN fetches** and instant offline startup. Both male and female MeebMouth lip-sync pose packs (`app/poses-male-high.json`, `app/poses-male-low.json`, `app/poses-female-high.json`) are included and selected automatically per head rig.
+Six compressed 3D models (~3.2 MB total) ship directly in `assets/`: four MeebCo treasury Meebits, plus Elliot (#19522) and #11752 — **zero external CDN fetches** and instant offline startup. Both male and female MeebMouth lip-sync pose packs (`app/poses-male-high.json`, `app/poses-male-low.json`, `app/poses-female-high.json`) are included and selected automatically per head rig.
 
 | Meebit | Role | Rig & Lip-Sync | Model File |
 | --- | --- | --- | --- |
@@ -35,10 +35,12 @@ All four compressed 3D treasury models (~2.0 MB total) are bundled directly in `
 | **Meebit #8614** | Bundled | Male Human + MeebMouth | `assets/08614.glb` |
 | **Meebit #8473** | Bundled | Female Human + MeebMouth | `assets/08473.glb` |
 | **Meebit #14155** | Bundled | Female Human + MeebMouth | `assets/14155.glb` |
+| **Meebit #11752** | Holder's own | Male Human + MeebMouth | `assets/11752.glb` |
+| **Meebit #19522** | Elliot | Elephant, animated trunk (no MeebMouth poses) | `assets/19522.glb` |
 
 Elliot is Meebit #19522 (`assets/19522.glb`). Set `MEEBIT_ID=19522` in `.env.local` to start with him. The models of #19522 and #11752 belong to their holder and are not covered by the MIT License.
 
-Switch between bundled Meebits live from the character picker in the top bar.
+Switch between them live from the character picker in the top bar.
 
 ---
 
