@@ -62,7 +62,8 @@ async function sendFile(req,res,filePath,fill=null){
   }
   const packed=file.packed&&/\bgzip\b/.test(req.headers['accept-encoding']||'')
   const etag=`W/"${file.etag}"`
-  res.setHeader('Cache-Control','no-cache');res.setHeader('ETag',etag);res.setHeader('Vary','Accept-Encoding')
+  // “private” keeps Cloudflare from holding files and telling browsers to reuse them for hours.
+  res.setHeader('Cache-Control','private, no-cache');res.setHeader('ETag',etag);res.setHeader('Vary','Accept-Encoding')
   if(String(req.headers['if-none-match']||'').includes(etag.slice(2))){res.writeHead(304);return res.end()}
   res.writeHead(200,{'Content-Type':mime[extname(filePath)],...(packed?{'Content-Encoding':'gzip'}:{})})
   res.end(packed?file.packed:file.raw)
@@ -338,6 +339,8 @@ function serve(port,opts={}){
           const pcm16=await isServerSttAvailable()
           return send(200,{pcm16,browserFallback:true})
         }
+        // Read each time: an update can replace the page files without a restart.
+        if(pathname==='/version')return send(200,{version:JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8')).version})
         if(pathname==='/learners')return send(200,await learners.board({me:learner,owner:!isRemote(req)}))
         if(pathname==='/bootstrap'){
           const snap=await activeMemory.snapshot()

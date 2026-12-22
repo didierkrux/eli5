@@ -212,7 +212,7 @@ export function t(source){
 }
 
 // Never touch what people, models or tools wrote.
-const SKIP='#joinDialog,#boardDialog,#placeNote,script,style,code,pre,textarea,article>div:not(.wsCardHead),#detail,#questions,#alertSummary,#memoryList span,#watchList strong,#tutorSkills .tutorSkill,#projectSelect,#voiceSelect,#visualBody,#visualHeading,#status .caption,#said'
+const SKIP='#newsDialog,#newsBtn,#updateBtn,#joinDialog,#boardDialog,#placeNote,script,style,code,pre,textarea,article>div:not(.wsCardHead),#detail,#questions,#alertSummary,#memoryList span,#watchList strong,#tutorSkills .tutorSkill,#projectSelect,#voiceSelect,#visualBody,#visualHeading,#status .caption,#said'
 const ATTRS=['title','placeholder','aria-label']
 
 function translateText(node){

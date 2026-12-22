@@ -2,6 +2,7 @@ import {t,lang} from './i18n.js'
 import {microphone} from './listen.js'
 import {initChat,ask,activeBrain,brainLabel,cancel,connection,muted,message,isReviewing,currentStep,updateBrainStatus,resetBrainSessions,setSpeakerName,forgetChat} from './chat.js'
 import {createLearners} from './learners.js'
+import {initNews} from './news.js'
 import {unlock,prepare,setVoice,setOutputDevice,getOutputInfo} from './mouth.js'
 import {stage} from './stage.js'
 import {labels,valid} from './actions.js'
@@ -1247,6 +1248,7 @@ async function init(){
     }})
     $('#boardBtn').onclick=()=>learners.openBoard()
     $('#helpMe').onclick=askForHelp
+    initNews()
     if(learners.me){if(!inEnglishLesson())startEnglish()}
     else learners.welcome()
   }

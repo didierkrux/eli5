@@ -383,11 +383,11 @@ body.booting #splash{opacity:1!important;visibility:visible!important;transition
 body:not(.learn) #helpMe{display:none}
 #helpMe{min-height:44px;padding:8px 18px;font-size:16px;font-weight:600;border-radius:22px;touch-action:manipulation}
 :is([data-talk=thinking],[data-talk=hearing],[data-talk=opening]) #helpMe{visibility:hidden}
-:is(#joinDialog,#boardDialog){width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:22px;border:0;border-radius:20px;background:#fff;color:var(--text);box-shadow:0 20px 60px #11111433}
-:is(#joinDialog,#boardDialog)::backdrop{background:rgba(17,17,20,.35)}
-:is(#joinDialog,#boardDialog) h2{margin:0;font-size:24px;letter-spacing:-.02em}
-:is(#joinDialog,#boardDialog) p{margin:0;font-size:15px;line-height:1.45;color:var(--muted)}
-:is(#joinDialog,#boardDialog) button:not(.tiny){min-height:50px;font-size:17px;width:100%}
+:is(#joinDialog,#boardDialog,#newsDialog){width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:22px;border:0;border-radius:20px;background:#fff;color:var(--text);box-shadow:0 20px 60px #11111433}
+:is(#joinDialog,#boardDialog,#newsDialog)::backdrop{background:rgba(17,17,20,.35)}
+:is(#joinDialog,#boardDialog,#newsDialog) h2{margin:0;font-size:24px;letter-spacing:-.02em}
+:is(#joinDialog,#boardDialog,#newsDialog) p{margin:0;font-size:15px;line-height:1.45;color:var(--muted)}
+:is(#joinDialog,#boardDialog,#newsDialog) button:not(.tiny){min-height:50px;font-size:17px;width:100%}
 #joinDialog form{display:grid;gap:14px}
 #joinDialog label{display:grid;gap:6px;font-size:15px;font-weight:600}
 #joinDialog input{min-height:50px;padding:8px 14px;font-size:17px;font-weight:400;border:1.5px solid var(--border-strong);border-radius:12px;background:#fff}
@@ -658,4 +658,11 @@ body[data-webcam="true"] canvas {
     border-top: 1px solid var(--border);
   }
 }
-#boardDialog>button+button{margin-top:10px}
+#boardDialog .boardAccess{color:var(--text);font-weight:600}
+#boardDialog>:is(p,button){margin-top:14px}
+#newsBtn{justify-self:center;min-height:44px;padding:4px 12px;border:0;background:none;box-shadow:none;color:var(--muted);font-size:14px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+#updateBtn{min-height:48px;font-size:16px;font-weight:600;color:var(--meeb-blurple);border-color:var(--meeb-blurple)}
+#newsDialog h3{margin:18px 0 4px;font-size:17px}
+#newsDialog h3 small{font-weight:400;color:var(--muted)}
+#newsDialog ul{margin:0;padding-left:20px;font-size:15px;line-height:1.45}
+#newsDialog>button{margin-top:20px}

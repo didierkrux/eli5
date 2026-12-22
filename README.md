@@ -205,6 +205,7 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
 - **Leaderboard:** anyone with the address can see learners' names, skill levels, number of spoken answers and days. Remembered facts and conversations are not shown.
 - **Another device:** enter the same name and the personal code shown under **Leaderboard**. With an API key, enter the key again there.
 - **Token use:** each reply's token count is saved under `usage` in `work/turns.jsonl`.
+- **Versions:** the home screen shows the version and what changed. For a new version, add it at the top of `app/changelog.js` and set the same number in `package.json`.
 - **Removing someone:** open the leaderboard on the Mac itself and choose **Remove**.
 - **Recorded text:** `work/turns.jsonl` on the Mac keeps what learners say, as text, until you delete it.
 

@@ -86,11 +86,11 @@ export function createLearners({boot,onJoined}){
   addEventListener('needaccess',()=>{keyRefused=true;drawNote();openJoin()})
 
   // Leaderboard
-  const list=el('ol'), foot=el('p')
+  const list=el('ol'), foot=el('p'), status=el('p',{className:'boardAccess'})
   const change=el('button',{type:'button',textContent:L('Enter an access code','Entrer un code d’accès')})
   change.onclick=()=>{panel.close();openJoin();useKey(false);code.focus()}
   const shut=el('button',{type:'button',textContent:L('Close','Fermer')})
-  const panel=el('dialog',{id:'boardDialog'},el('h2',{id:'boardTitle',textContent:L('Leaderboard','Classement')}),list,foot,change,shut)
+  const panel=el('dialog',{id:'boardDialog'},el('h2',{id:'boardTitle',textContent:L('Leaderboard','Classement')}),list,status,change,foot,shut)
   panel.setAttribute('aria-labelledby','boardTitle')
   shut.onclick=()=>panel.close()
   function drawBoard(){
@@ -118,6 +118,10 @@ export function createLearners({boot,onJoined}){
       return row
     }))
     if(!board.learners.length)list.append(el('li',{textContent:L('No learners yet. Be the first!','Personne pour l’instant. Sois le premier !')}))
+    const how=!me||boot?.trusted?'':me.access==='code'?L('✓ Access code accepted: you are using this site’s Claude. ','✓ Code d’accès accepté : tu utilises le Claude du site. ')
+      :mayTalk()?L('✓ You are using your own API key. ','✓ Tu utilises ta propre clé API. ')
+      :L('Not unlocked yet: enter the access code to talk. ','Pas encore débloqué : entre le code d’accès pour parler. ')
+    status.textContent=how;status.hidden=!how
     foot.replaceChildren(...(me?[L('To continue on another device, enter your name there with this personal code: ','Pour continuer sur un autre appareil, entre ton nom avec ce code personnel : '),el('b',{textContent:me.code.replace(/^(.{4})/,'$1-')})]:[]))
   }
   async function refresh(){

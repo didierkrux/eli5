@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {join as joinPath} from 'node:path'
 import {createServer} from '../server.mjs'
 import {Learners} from '../learners.mjs'
+import {CHANGELOG,VERSION} from '../app/changelog.js'
 import {accessFromEnv,createAccess,remoteAllowed} from '../access.mjs'
 
 const origin='https://lessons.example', code='correct-horse', HOUR=3600_000
@@ -189,11 +190,18 @@ test('wrong codes are limited per visitor and overall',async t=>{
   assert.equal((await join('Cleo',{code,ip:'4.4.4.4'})).status,429)
 })
 
+test('the version shown to learners matches the package',async t=>{
+  const {call}=await start(t)
+  assert.equal((await call('GET','/version')).json.version,VERSION)
+  for(const v of CHANGELOG)assert.ok(v.en.length&&v.en.length===v.fr.length,v.version)
+})
+
 test('page files are compressed and not sent again when unchanged',async t=>{
   const {call}=await start(t)
   const plain=await call('GET','/main.js')
   const packed=await call('GET','/main.js',{headers:{'accept-encoding':'gzip'}})
   assert.equal(packed.headers['content-encoding'],'gzip')
+  assert.equal(packed.headers['cache-control'],'private, no-cache')
   assert.deepEqual(gunzipSync(packed.raw),plain.raw)
   const again=await call('GET','/main.js',{headers:{'if-none-match':packed.headers.etag}})
   assert.equal(again.status,304)

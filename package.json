@@ -1,6 +1,6 @@
 {
   "name": "elliot-english-teacher",
-  "version": "0.1.0",
+  "version": "1.5.0",
   "description": "Voice-only English teacher for French speakers, played by a 3D Meebit. Built on MeebCo's Walter.",
   "type": "module",
   "license": "MIT",

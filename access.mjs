@@ -8,7 +8,7 @@ const MAX_TOTAL=50
 export const MIN_CODE=8
 
 // Only what the lesson page needs. Commands, projects, wallet, Meet and settings stay on the Mac.
-const GET_ROUTES=new Set(['/','/bootstrap','/events','/voice-ready','/learners'])
+const GET_ROUTES=new Set(['/','/bootstrap','/events','/voice-ready','/learners','/version'])
 const OPEN_POSTS=new Set(['/learners/join','/state','/webcam/sync'])
 const LEARNER_POSTS=new Set(['/transcribe','/voice','/tutor','/brain/open','/brain/turn','/brain/close','/brain/detach'])
 // These reach Claude, so a learner without the access code must bring their key.
