@@ -418,6 +418,7 @@ function showVisualCard(visual){
 // The whole course is chosen by tapping. Everything after that is spoken.
 let lessonGroup=null
 function renderChoices(){
+  $('#homeFoot').hidden=!!lessonGroup
   $('#learnTitle').textContent=lessonGroup?lessonGroup.label:'What would you like to practise?'
   $('#choices').replaceChildren(...(lessonGroup?lessonGroup.items.map(([label,ask])=>({label,ask})):pack.LESSONS).map((item,i)=>{
     const b=document.createElement('button')

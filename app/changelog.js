@@ -1,5 +1,9 @@
 // What learners see under “What's new”, newest first. The first version must match package.json.
 export const CHANGELOG=[
+  {version:'1.6.7',date:'2026-12-22',
+    en:['The version and the meebits.studio link show on the home screen only.'],
+    fr:['La version et le lien meebits.studio s’affichent seulement sur l’accueil.'],
+    es:['La versión y el enlace a meebits.studio solo aparecen en la pantalla de inicio.']},
   {version:'1.6.6',date:'2026-12-22',
     en:['A link to meebits.studio, at the bottom of the home screen.'],
     fr:['Un lien vers meebits.studio, en bas de l’accueil.'],
