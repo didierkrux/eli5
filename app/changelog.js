@@ -1,5 +1,9 @@
 // What learners see under “What's new”, newest first. The first version must match package.json.
 export const CHANGELOG=[
+  {version:'1.6.3',date:'2026-12-22',
+    en:['Elliot pronounces “faim” properly in French.'],
+    fr:['Elliot prononce bien le mot « faim ».'],
+    es:['Elliot pronuncia bien la palabra francesa «faim».']},
   {version:'1.6.2',date:'2026-12-22',
     en:['During an update, the app waits for Elliot instead of asking for your name again.','On Elliot’s own computer, the leaderboard shows personal codes, to help someone get back in.'],
     fr:['Pendant une mise à jour, l’appli attend Elliot au lieu de te redemander ton nom.','Sur l’ordinateur d’Elliot, le classement montre les codes personnels, pour aider quelqu’un à revenir.'],
