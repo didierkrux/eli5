@@ -19,7 +19,9 @@ import {
   loadEnvFiles
 } from './meebits.mjs'
 import http from 'node:http'
-import {access,readFile} from 'node:fs/promises'
+import {access,readFile,stat} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
+import {gzip} from 'node:zlib'
 import {constants} from 'node:fs'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
@@ -28,6 +30,7 @@ import {extname,join} from 'node:path'
 import {valid} from './app/actions.js'
 import {normalizeVisual} from './prompt.mjs'
 import {accessFromEnv,createAccess,isRemote} from './access.mjs'
+import {Learners,learnerScope,scopedMemory} from './learners.mjs'
 
 const ENGINE_ROOT=fileURLToPath(new URL('.',import.meta.url))
 loadEnvFiles(ENGINE_ROOT)
@@ -42,11 +45,33 @@ if(isMain)process.chdir(ENGINE_ROOT)
 
 const port=Number(process.env.MEEBIT_PORT||8799)
 const execute=promisify(execFile)
+const compress=promisify(gzip)
+const PACKED=new Set(['.html','.js','.mjs','.css','.json','.wasm','.onnx','.webmanifest'])
+const files=new Map()
+
+// Page files are kept compressed in memory. Browsers keep a copy too and only ask whether it changed.
+async function sendFile(req,res,filePath,fill=null){
+  const {mtimeMs,size}=await stat(filePath)
+  const version=`${mtimeMs}:${size}:${fill||''}`
+  let file=files.get(filePath)
+  if(file?.version!==version){
+    let raw=await readFile(filePath)
+    if(fill)raw=Buffer.from(raw.toString('utf8').replaceAll('{{origin}}',fill))
+    file={version,raw,packed:PACKED.has(extname(filePath))?await compress(raw):null,etag:createHash('sha1').update(raw).digest('base64url')}
+    files.set(filePath,file)
+  }
+  const packed=file.packed&&/\bgzip\b/.test(req.headers['accept-encoding']||'')
+  const etag=`W/"${file.etag}"`
+  res.setHeader('Cache-Control','no-cache');res.setHeader('ETag',etag);res.setHeader('Vary','Accept-Encoding')
+  if(String(req.headers['if-none-match']||'').includes(etag.slice(2))){res.writeHead(304);return res.end()}
+  res.writeHead(200,{'Content-Type':mime[extname(filePath)],...(packed?{'Content-Encoding':'gzip'}:{})})
+  res.end(packed?file.packed:file.raw)
+}
 const mime={
   '.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css',
   '.json':'application/json','.glb':'model/gltf-binary','.mjs':'text/javascript',
   '.wasm':'application/wasm','.onnx':'application/octet-stream',
-  '.png':'image/png','.webmanifest':'application/manifest+json'
+  '.png':'image/png','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'
 }
 
 const withoutPaths=({model,poses,binary,baseUrl,...rest}={})=>({...rest,...(poses?{poses:true}:{}),...(model&&!String(model).includes('/')?{model}:{})})
@@ -60,7 +85,10 @@ export async function isPlannerAvailable(){
   }
 }
 
-const memory=new MemoryStore()
+const memory=scopedMemory(new MemoryStore())
+const seats=Math.max(1,Math.min(50,Math.floor(Number(process.env.LEARNER_SEATS))||5))
+// A learner's progress is theirs: only changes to the owner's own lesson are announced to open pages.
+const announceTutor=tutor=>{if(!learnerScope.getStore())broadcast({type:'tutor',tutor})}
 const hubs=new Set()
 
 async function getCharacter(id){
@@ -112,7 +140,7 @@ const bridge=createBridge({
   getCharacter,
   getProjectContext,
   onProjectSwitch:name=>switchProject(name,memory,bridge),
-  onTutorUpdate:tutor=>broadcast({type:'tutor',tutor})
+  onTutorUpdate:announceTutor
 })
 warmupVoice()
 
@@ -180,7 +208,7 @@ function pureJsQuestionReply(question,state){
   }
 }
 
-let pending=0
+let pending=0, speaking=0
 const planner=async (input,state)=>{
   const prefix=input.match(/^(?:when|whenever|if|once|on) (?:i ring (?:the |a )?bell|(?:the |a )?bell(?: rings| sounds)?)[, ]+/i)
   const command=(prefix?input.slice(prefix[0].length):input).replace(/^(?:please |(?:can|could|would) you (?:please )?)/i,'')
@@ -253,6 +281,7 @@ function serve(port,opts={}){
   const profileDefaultBrain=opts.profile?.defaultBrain||null
   const bindHost=typeof opts.host==='string'&&opts.host.trim()?opts.host.trim():'127.0.0.1'
   const lock=opts.access||null
+  const learners=opts.learners||new Learners({seats})
   let boundPort=port
   let host=bindHost+':'+boundPort, origin='http://'+host
   const extraOrigins=Array.isArray(opts.allowedOrigins)&&opts.allowedOrigins.length?opts.allowedOrigins:null
@@ -268,15 +297,12 @@ function serve(port,opts={}){
   const viewers=new Set()
   const webcamViewers=new Set()
   hubs.add(viewers)
-  // Phones on the hosted address only hear about lesson progress, never projects, memories or alerts.
-  const remoteViewers=new Set()
-  hubs.add(remoteViewers)
   let latest=null
   const localBroadcast=payload=>{
     const line='data: '+JSON.stringify(payload)+'\n\n'
     for(const v of viewers)v.write(line)
   }
-  const server=http.createServer(async(req,res)=>{
+  const handle=async(req,res,learner)=>{
     const send=(code,data)=>{
       if(res.headersSent||res.writableEnded)return
       res.writeHead(code,{'Content-Type':'application/json'})
@@ -299,7 +325,7 @@ function serve(port,opts={}){
       const remote=isRemote(req)&&!extraOrigins
       if(remote){
         if(!lock)return send(403,{})
-        if(await lock.guard(req,res,pathname,send))return
+        if(lock.guard(req,pathname,learner,send))return
       }
       if(customRoutes){
         const handled=await customRoutes(req,res,{pathname,reqUrl,send,origin:reqOrigin,bridge:activeBridge,memory:activeMemory,broadcast:localBroadcast})
@@ -313,16 +339,19 @@ function serve(port,opts={}){
           const pcm16=await isServerSttAvailable()
           return send(200,{pcm16,browserFallback:true})
         }
+        if(pathname==='/learners')return send(200,await learners.board({me:learner,owner:!isRemote(req)}))
         if(pathname==='/bootstrap'){
           const snap=await activeMemory.snapshot()
+          const place={learner:learner&&{name:learner.name,code:learner.code},lapsed:!learner&&learners.hadCookie(req),board:await learners.board({me:learner,owner:!isRemote(req)})}
+          if(learner)res.setHeader('Set-Cookie',learners.cookie(learner,isRemote(req)))
           if(remote){
             const [voices,brains,character,serverStt]=await Promise.all([
               listVoices(),activeBridge.statusInfo(),getCharacter(snap.characterId),
               customTranscribe?true:isServerSttAvailable()
             ])
             return send(200,{
-              bootId:BOOT_ID,defaultCharacterId:character.id,characters:[withoutPaths(character)],
-              memory:{characterId:snap.characterId,voice:snap.voice,bargeIn:snap.bargeIn,tutor:snap.tutor},
+              ...place,bootId:BOOT_ID,defaultCharacterId:character.id,characters:[withoutPaths(character)],
+              memory:{characterId:snap.characterId,voice:snap.voice,bargeIn:snap.bargeIn,tutor:learner?snap.tutor:null},
               voices,brains:{claude:withoutPaths(brains.claude),defaultBrain:'claude'},defaultBrain:'claude',
               capabilities:{serverTts:customSpeak?true:isServerTtsAvailable(),serverStt}
             })
@@ -336,6 +365,7 @@ function serve(port,opts={}){
             isPlannerAvailable()
           ])
           return send(200,{
+            ...place,
             bootId:BOOT_ID,
             defaultCharacterId:DEFAULT_MEEBIT_ID,
             characters:chars,
@@ -372,10 +402,7 @@ function serve(port,opts={}){
           res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'})
           res.write(': connected\n\n')
           if(remote){
-            const viewer={write:line=>{if(line.startsWith('data: {"type":"tutor"'))res.write(line)}}
-            remoteViewers.add(viewer)
-            res.on('close',()=>remoteViewers.delete(viewer))
-            return
+            return  // Only tells the page it is connected. Projects, memories and alerts stay on the Mac.
           }
           if(reqUrl.searchParams.get('role')==='webcam'){
             webcamViewers.add(res)
@@ -398,8 +425,7 @@ function serve(port,opts={}){
           if(!glbPath){
             return send(404,{error:`GLB for Meebit #${auth.id} not found locally. Drop ${padId(auth.id)}.glb into assets/ or set MEEBIT_ASSETS_DIR.`})
           }
-          const bytes=await readFile(glbPath)
-          res.writeHead(200,{'Content-Type':mime['.glb']});return res.end(bytes)
+          return await sendFile(req,res,glbPath)
         }
         const poseMatch=pathname.match(/^\/poses\/(\d+)\.json$/)
         if(poseMatch){
@@ -435,13 +461,15 @@ function serve(port,opts={}){
           }
         }
         if(!filePath||!mime[extname(filePath)])return send(404,{})
-        const bytes=pathname==='/'
-          ?(await readFile(filePath,'utf8')).replaceAll('{{meebitId}}',String(activeChar.id))
-          :await readFile(filePath)
-        res.writeHead(200,{'Content-Type':mime[extname(filePath)]});return res.end(bytes)
+        return await sendFile(req,res,filePath,pathname==='/'?lock?.origin||origin:null)
       }
 
       if(req.method==='DELETE'){
+        const placeMatch=pathname.match(/^\/learners\/([0-9a-f-]{36})$/)
+        if(placeMatch){
+          if(!await learners.remove(placeMatch[1]))return send(404,{error:'Learner not found'})
+          return send(200,await learners.board({me:learner,owner:true}))
+        }
         const memMatch=pathname.match(/^\/memory\/([a-zA-Z0-9-]+)$/)
         if(memMatch){
           if(memMatch[1]==='all'){await activeMemory.clearMemories();return send(200,await activeMemory.snapshot())}
@@ -475,6 +503,20 @@ function serve(port,opts={}){
           return send(400,{error:e.message||'Could not save brain configuration.'})
         }
       }
+      if(pathname==='/learners/join'){
+        const away=isRemote(req)
+        const result=learner?{status:200,learner}:await learners.join({
+          name:data.name,code:data.code,trusted:!away,
+          checkCode:match=>away&&lock?lock.attempt(req,match):match()?'ok':'wrong',
+          unlocksExtra:given=>!!lock?.isPassword(given)
+        })
+        if(!result.learner)return send(result.status,{error:result.error,needCode:!!result.needCode})
+        const me=result.learner
+        res.setHeader('Set-Cookie',learners.cookie(me,away))
+        return send(200,{learner:{name:me.name,code:me.code},tutor:(await me.memory.snapshot()).tutor,board:await learners.board({me,owner:!away})})
+      }
+      // Learners never share a conversation, whatever page id their browser sends.
+      if(learner&&pathname.startsWith('/brain/')&&typeof data.page==='string')data.page=learner.id+':'+data.page
       if(remote){
         if(pathname==='/state'||pathname==='/webcam/sync')return send(200,{})
         // From a phone, the AI can only talk: no files, no commands, no approvals.
@@ -525,8 +567,9 @@ function serve(port,opts={}){
         return send(200,{activeProject,projects:await listProjects()})
       }
       if(pathname==='/tutor'){
-        const tutor=data.clear?await activeMemory.clearTutor():await activeMemory.setTutor(data)
-        broadcast({type:'tutor',tutor})
+        // Learners can start or stop the course, but only Elliot changes their level.
+        const tutor=learner?await activeMemory.setTutor({active:data.active}):data.clear?await activeMemory.clearTutor():await activeMemory.setTutor(data)
+        announceTutor(tutor)
         return send(200,{tutor})
       }
       if(pathname==='/wallet'){
@@ -626,8 +669,8 @@ function serve(port,opts={}){
         return send(202,{id})
       }
       if(pathname==='/voice'&&typeof data.line==='string'&&data.line.trim()&&data.line.length<=240){
-        if(pending>=2)return send(429,{})
-        pending++
+        if(speaking>=12)return send(429,{})
+        speaking++
         try{
           if(customSpeak)return send(200,await customSpeak(data.line,data.voice))
           if(!isServerTtsAvailable()){
@@ -640,7 +683,7 @@ function serve(port,opts={}){
           const cleanLine=data.line.trim()
           const cues=estimateCues(cleanLine)
           return send(200,{fallback:'browser',line:cleanLine,cues,mouthCues:cues})
-        }finally{pending--}
+        }finally{speaking--}
       }
       if(pathname==='/plan'&& typeof data.input==='string' && data.input.trim() && data.input.length<=240){
         if(pending>=2)return send(429,{error:'Planner busy. Try again shortly.'})
@@ -659,6 +702,12 @@ function serve(port,opts={}){
       }
       send(404,{})
     }catch{send(400,{})}
+  }
+  const server=http.createServer(async(req,res)=>{
+    const pathname=String(req.url).split('?')[0]
+    const visit=pathname==='/bootstrap'||pathname==='/voice'||pathname==='/transcribe'||pathname.startsWith('/brain/')
+    const learner=await learners.fromRequest(req,{visit}).catch(()=>null)
+    learnerScope.run(learner,()=>handle(req,res,learner))
   })
   if(optional)server.on('error',error=>{
     if(error.code!=='EADDRINUSE')throw error
@@ -677,10 +726,11 @@ function serve(port,opts={}){
   return {server,bridge:activeBridge,memory:activeMemory,close:()=>{server.close();activeBridge.closeAll()}}
 }
 
-export function createServer({port:customPort=port,optional=false,appDir=null,stateDir=null,profile=null,hooks=null,routes=null,speech=null,host='127.0.0.1',allowedOrigins=null,access=null}={}){
+export function createServer({port:customPort=port,optional=false,appDir=null,stateDir=null,profile=null,hooks=null,routes=null,speech=null,host='127.0.0.1',allowedOrigins=null,access=null,learners:learnerOptions=null}={}){
   if(access)access=createAccess(access)
-  if(appDir||stateDir||profile||hooks||routes||speech||host!=='127.0.0.1'||allowedOrigins||access){
-    const mem=new MemoryStore(stateDir?join(stateDir,'memory.json'):undefined)
+  if(appDir||stateDir||profile||hooks||routes||speech||host!=='127.0.0.1'||allowedOrigins||access||learnerOptions){
+    const mem=scopedMemory(new MemoryStore(stateDir?join(stateDir,'memory.json'):undefined))
+    const learners=new Learners({seats,...(stateDir?{dir:stateDir}:{}),...learnerOptions})
     let customBridge
     customBridge=createBridge({
       memory:mem,
@@ -688,14 +738,14 @@ export function createServer({port:customPort=port,optional=false,appDir=null,st
       getCharacter,
       getProjectContext,
       onProjectSwitch:name=>switchProject(name,mem,customBridge),
-      onTutorUpdate:tutor=>broadcast({type:'tutor',tutor}),
+      onTutorUpdate:announceTutor,
       beforeTurn:hooks?.beforeTurn||null,
       onReport:hooks?.onReport||null,
       profile,
       turnLogPath:stateDir?join(stateDir,'turns.jsonl'):null,
       speak:speech?.speak||null
     })
-    return serve(customPort,{optional,appDir,memory:mem,bridge:customBridge,watchers,routes,profile,speech,host,allowedOrigins,access})
+    return serve(customPort,{optional,appDir,memory:mem,bridge:customBridge,watchers,routes,profile,speech,host,allowedOrigins,access,learners})
   }
   return serve(customPort,{optional})
 }

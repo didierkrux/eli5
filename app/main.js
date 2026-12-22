@@ -1,6 +1,7 @@
 import {t,lang} from './i18n.js'
 import {microphone} from './listen.js'
-import {initChat,ask,activeBrain,brainLabel,cancel,connection,muted,message,isReviewing,currentStep,updateBrainStatus,resetBrainSessions,setSpeakerName} from './chat.js'
+import {initChat,ask,activeBrain,brainLabel,cancel,connection,muted,message,isReviewing,currentStep,updateBrainStatus,resetBrainSessions,setSpeakerName,forgetChat} from './chat.js'
+import {createLearners} from './learners.js'
 import {unlock,prepare,setVoice,setOutputDevice,getOutputInfo} from './mouth.js'
 import {stage} from './stage.js'
 import {labels,valid} from './actions.js'
@@ -12,6 +13,7 @@ const query=new URLSearchParams(location.search)
 const learn=query.get('full')!=='1'&&query.get('webcam')!=='1'
 document.body.classList.toggle('learn',learn)
 let homeOpen=learn
+let learners=null
 const status=$('#status'), rule=$('#rule'), input=$('#prompt')
 const post=(path,data)=>fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
 
@@ -435,6 +437,7 @@ function renderChoices(){
 
 async function startLesson(ask){
   unlock()
+  if(!learners.ready(ask))return
   if(activeVisual)showVisualCard(null)
   mic.setBargeIn(true)
   // Opened by this tap, so the learner can simply answer when the character stops talking.
@@ -451,6 +454,7 @@ function updateLayout(){
   $('#learnHome').hidden=!home
   document.body.classList.toggle('home',home)
   $('#practiceBtn').hidden=!learn||(home&&!lessonGroup)
+  $('#boardBtn').hidden=!learn||!home
   body?.setLayout?.(activeVisual||home?'side':learn?'center':'room')
 }
 
@@ -499,6 +503,15 @@ function releaseTalk(){
   if(holdTimer){clearTimeout(holdTimer);holdTimer=null;return}
   mic.letGo(short)
   if(short)status.textContent='Keep the button held while you speak.'
+}
+
+// For a learner who is stuck: Elliot helps with the question he just asked.
+function askForHelp(){
+  if(talkState==='thinking'||talkState==='hearing'||talkState==='opening')return
+  unlock()
+  if(talkState==='speaking')stop(null,true)
+  status.textContent=''
+  interpret('Je ne sais pas quoi répondre. Explique-moi simplement ta dernière question en français, donne-moi un exemple de réponse en anglais, puis laisse-moi essayer.',false)
 }
 
 function handleAlert(alert){
@@ -1214,15 +1227,23 @@ async function init(){
 
   status.textContent=learn?'':'Voice-first ready — tap Talk to speak, or type below.';showRule()
   updateLayout()
-  if(learn){
-    if(!inEnglishLesson())startEnglish()
-  }
   const bootDefaultBrain=boot?.brains?.defaultBrain||boot?.defaultBrain||'demo'
   initChat(stop,text=>status.textContent=text,{
     onStateChange:updateDesk,
     defaultBrain:bootDefaultBrain,
     brains:boot?.brains||null
   })
+  if(learn){
+    learners=createLearners({boot,onJoined:(data,ask)=>{
+      forgetChat()
+      renderTutorUI(data.tutor)
+      if(ask)startLesson(ask)
+    }})
+    $('#boardBtn').onclick=()=>learners.openBoard()
+    $('#helpMe').onclick=askForHelp
+    if(learners.me){if(!inEnglishLesson())startEnglish()}
+    else learners.welcome()
+  }
 
   const stream=new EventSource('/events?v=4')
   stream.onopen=()=>{connection(true);report();updateDesk()}
@@ -1231,7 +1252,7 @@ async function init(){
     const msg=JSON.parse(e.data)
     if(msg.type==='watchers'){renderWatchers(msg.watchers);return}
     if(msg.type==='alert'){handleAlert(msg.alert);return}
-    if(msg.type==='tutor'&&msg.tutor){renderTutorUI(msg.tutor);return}
+    if(msg.type==='tutor'&&msg.tutor){if(!learners?.me)renderTutorUI(msg.tutor);return}
     if(msg.type==='project'&&msg.project){renderProjectUI(msg.project);return}
     if(msg.type==='memory'&&msg.memory){
       renderMemories(msg.memory.memories||[])
@@ -1283,7 +1304,7 @@ async function init(){
     if(body.state.current && now-lastReport>220){lastReport=now;report()}
     requestAnimationFrame(frame)
   }
-  requestAnimationFrame(frame)
+  requestAnimationFrame(now=>{frame(now);document.body.classList.remove('booting')})
 }
 
-init().catch(e=>{console.error(e);status.textContent='Could not load the 3D stage. Open in Chrome with WebGL enabled.'})
+init().catch(e=>{document.body.classList.remove('booting');console.error(e);status.textContent='Could not load the 3D stage. Open in Chrome with WebGL enabled.'})

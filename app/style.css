@@ -369,6 +369,44 @@ body.learn #status{min-height:28px;max-height:112px;font-size:19px;line-height:2
 #choices button{min-height:76px;font-size:19px;font-weight:600;border-radius:16px;padding:12px 14px;touch-action:manipulation}
 #choices .main{background:var(--meeb-blurple);border-color:var(--meeb-blurple);color:#fff}
 
+#splash{display:none}
+body.learn #splash{position:fixed;inset:0;z-index:50;display:grid;place-content:center;justify-items:center;gap:22px;background:var(--bg);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s,visibility 0s .25s}
+body.booting #splash{opacity:1!important;visibility:visible!important;transition:none!important}
+#splash img{border-radius:24px}
+#splash i{width:96px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--meeb-blurple) 40%,#d5d8e6 0) 0/250% 100%;animation:splash 1.1s ease-in-out infinite alternate}
+@keyframes splash{to{background-position:100% 0}}
+@media(prefers-reduced-motion:reduce){#splash i{animation:none}}
+#placeNote{margin:0;color:var(--muted);font-size:15px;line-height:1.4}
+#boardBtn{margin-left:auto;min-height:44px;font-size:15px;font-weight:600}
+body:not(.learn) #helpMe{display:none}
+#helpMe{min-height:44px;padding:8px 18px;font-size:16px;font-weight:600;border-radius:22px;touch-action:manipulation}
+:is([data-talk=thinking],[data-talk=hearing],[data-talk=opening]) #helpMe{visibility:hidden}
+:is(#joinDialog,#boardDialog){width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:22px;border:0;border-radius:20px;background:#fff;color:var(--text);box-shadow:0 20px 60px #11111433}
+:is(#joinDialog,#boardDialog)::backdrop{background:rgba(17,17,20,.35)}
+:is(#joinDialog,#boardDialog) h2{margin:0;font-size:24px;letter-spacing:-.02em}
+:is(#joinDialog,#boardDialog) p{margin:0;font-size:15px;line-height:1.45;color:var(--muted)}
+:is(#joinDialog,#boardDialog) button:not(.tiny){min-height:50px;font-size:17px;width:100%}
+#joinDialog form{display:grid;gap:14px}
+#joinDialog label{display:grid;gap:6px;font-size:15px;font-weight:600}
+#joinDialog input{min-height:50px;padding:8px 14px;font-size:17px;font-weight:400;border:1.5px solid var(--border-strong);border-radius:12px;background:#fff}
+#joinDialog input:focus{outline:3px solid #5e6bff55;border-color:var(--meeb-blurple)}
+#joinDialog .joinError{color:#b3261e}
+#joinDialog .joinError:empty{display:none}
+#boardDialog ol{list-style:none;counter-reset:rank;margin:16px 0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+#boardDialog li{padding:12px 14px;border-radius:14px;background:var(--surface-2);display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#boardDialog li .tiny{justify-self:start}
+#boardDialog li.you{box-shadow:inset 0 0 0 2px var(--meeb-blurple)}
+#boardDialog small{color:var(--muted);font-size:13px}
+#boardDialog p{margin-bottom:16px}
+#boardDialog p:empty{display:none}
+#boardDialog p b{color:var(--text);white-space:nowrap;user-select:all}
+.boardTop{display:flex;align-items:baseline;gap:8px;font-size:18px}
+.boardTop strong{overflow-wrap:anywhere}
+.boardTop strong:before{counter-increment:rank;content:counter(rank) '. '}
+.boardTop .stars{margin-left:auto;font-weight:700;white-space:nowrap}
+#boardDialog .skills{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px}
+#boardDialog .skills span{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.dots{--level:0;flex:none;width:40px;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--meeb-blurple) calc(var(--level)*20%),#d5d8e6 0)}
 /* Narrow stage: board on top, character underneath */
 @container (max-width:719px){
   #visualCard{left:16px;right:16px;width:auto;top:33cqh;bottom:0;max-height:66cqh;margin-block:0;padding:14px 16px;gap:4px}
@@ -398,6 +436,7 @@ body.learn #status{min-height:28px;max-height:112px;font-size:19px;line-height:2
   body.learn #status{font-size:16px;line-height:23px;max-height:69px}
   #micArea{flex-direction:row-reverse;gap:12px}
   #micLabel{font-size:14px;max-width:110px;text-align:right}
+  #helpMe{font-size:14px;padding:6px 12px}
   #visualCard{padding:10px 18px;gap:4px}
   #visualCard .visualCardHead strong{font-size:18px}
   #visualCard .visualTable{font-size:15px}

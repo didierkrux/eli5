@@ -8,7 +8,9 @@ const execute=promisify(execFile)
 const transcribeBin=fileURLToPath(new URL('./work/transcribe',import.meta.url))
 // "auto" transcribes in both languages and keeps the better match.
 const LOCALES={auto:'fr_FR,en_US',fr:'fr_FR',en:'en_US'}
-let busy=false
+// One clip at a time, so several learners wait their turn instead of being refused.
+const MAX_WAITING=8
+let waiting=0, turn=Promise.resolve()
 
 export async function isServerSttAvailable(){
   try{
@@ -21,7 +23,6 @@ export async function isServerSttAvailable(){
 
 export async function transcribe(req,res,send,origin){
   if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-meebit']!=='stage'||req.headers['content-type']!=='application/octet-stream')return send(403,{})
-  if(busy)return send(429,{error:'Still transcribing. Try that again.'})
   const chunks=[]
   let bytes=0
   for await(const chunk of req){
@@ -30,9 +31,14 @@ export async function transcribe(req,res,send,origin){
     chunks.push(chunk)
   }
   if(bytes<3200||bytes%2)return send(400,{error:'Please say that again.'})
-  if(busy)return send(429,{error:'Still transcribing. Try that again.'})
-  busy=true
+  if(waiting>=MAX_WAITING)return send(429,{error:'Still transcribing. Try that again.'})
+  waiting++
+  let done
+  const before=turn
+  turn=new Promise(resolve=>{done=resolve})
   try{
+    await before
+    if(res.destroyed)return
     const job=execute(transcribeBin,[LOCALES[req.headers['x-meebit-lang']]||'en_US'],{timeout:15000,maxBuffer:65536})
     res.on('close',()=>{if(!res.writableEnded)job.child.kill()})
     job.child.stdin.on('error',()=>{})
@@ -42,5 +48,5 @@ export async function transcribe(req,res,send,origin){
     send(200,{text,lang})
   }catch{
     if(!res.destroyed)send(503,{error:'Local macOS speech transcription is not available on this machine.'})
-  }finally{busy=false}
+  }finally{waiting--;done()}
 }

@@ -180,11 +180,11 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
    cloudflared tunnel route dns lessons lessons.example.com
    ```
 
-2. Add the address and a code of at least 8 characters to `.env.local`:
+2. Add the address and a password of at least 8 characters to `.env.local`. The password opens extra places when all are taken:
 
    ```bash
    PUBLIC_ORIGIN=https://lessons.example.com
-   ACCESS_CODE=<YOUR_CODE>
+   ACCESS_CODE=<YOUR_PASSWORD>
    ```
 
 3. Start the app and the tunnel, each in its own terminal:
@@ -194,7 +194,16 @@ To use it away from your desk, this Mac stays the server and a [Cloudflare Tunne
    cloudflared tunnel run --url http://127.0.0.1:8799 lessons
    ```
 
-4. Open the address on your phone and enter the code. To install the app, use **Share → Add to Home Screen** in Safari, or **Install app** in Chrome's menu. On iPhone, the installed app may ask for the code once more.
+4. Open the address on your phone and enter your name. To install the app, use **Share → Add to Home Screen** in Safari, or **Install app** in Chrome's menu. On iPhone, the installed app may ask for your name again: add your personal code, shown under **Leaderboard**, to get your place back.
+
+### Learners
+
+- **Places:** the first 5 people to enter a name get a place (`LEARNER_SEATS` changes the number). Everyone else can look around, or enter the password to open an extra place.
+- **24 hours:** a learner who stays away for 24 hours loses their place, and their level and remembered facts are deleted.
+- **Leaderboard:** anyone with the address can see learners' names, skill levels, number of spoken answers and days. Remembered facts and conversations are not shown.
+- **Another device:** enter the same name and the personal code shown under **Leaderboard**.
+- **Removing someone:** open the leaderboard on the Mac itself and choose **Remove**.
+- **Recorded text:** `work/turns.jsonl` on the Mac keeps what learners say, as text, until you delete it.
 
 ### A Natural Voice
 
@@ -208,11 +217,11 @@ It uses [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) (code MIT,
 
 **Good to know**
 - The Mac must stay awake and online. `caffeinate -s npm start` prevents sleep while it is plugged in.
-- A device stays unlocked for 30 days. Changing `ACCESS_CODE` and restarting locks every device again. Five wrong codes block a visitor for 15 minutes.
+- Five wrong codes block a visitor for 15 minutes.
 - The public address only serves the lesson. Commands, projects, memories, wallet, Meet and settings answer only on the Mac, and the AI runs without tools.
 - Without both settings, only the Mac itself can open the app.
 - Shared links show Elliot's picture and description (`app/icons/social-card.png`). Use `app/icons/avatar.png` as the profile picture on social accounts.
-- Keep this for your own use. To let other people in, use an Anthropic API key instead of your Claude subscription ([terms](https://code.claude.com/docs/en/legal-and-compliance)).
+- The page is open to anyone who has the address. To let other people in, use an Anthropic API key instead of your Claude subscription ([terms](https://code.claude.com/docs/en/legal-and-compliance)).
 
 ---
 

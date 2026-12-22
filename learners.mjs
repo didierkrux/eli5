@@ -1,0 +1,166 @@
+import {AsyncLocalStorage} from 'node:async_hooks'
+import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto'
+import {chmod,mkdir,readFile,rename,rm,writeFile} from 'node:fs/promises'
+import {dirname,join} from 'node:path'
+import {MemoryStore} from './memory.mjs'
+
+// Learners share one Elliot. Each has a name, a place, and their own level and remembered facts.
+const COOKIE='elliot_learner'
+export const AWAY_MS=24*3600*1000   // a place is lost after this long without a visit
+export const SKILLS=['Vocabulaire','Grammaire','Compréhension','Expression']
+export const cleanName=raw=>{
+  const name=String(raw||'').normalize('NFC').trim().replace(/\s+/g,' ')
+  return /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’_-]{1,19}$/u.test(name)?name:null
+}
+const fold=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase()
+const sameText=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&timingSafeEqual(x,y)}
+const today=ms=>{const d=new Date(ms);return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`}
+// No 0/O or 1/I, since people copy this code by hand to another device.
+const ALPHABET='23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+const newCode=()=>[...randomBytes(8)].map(b=>ALPHABET[b%32]).join('')
+const tidyCode=raw=>String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'')
+
+class LearnerMemory extends MemoryStore {
+  // The model sometimes returns only the skills it worked on, so the others keep their level.
+  async setTutor(update={}){
+    await this.load()
+    const current=this.data.tutor.skills
+    const given=Array.isArray(update.skills)?update.skills.filter(s=>s&&typeof s.name==='string'):[]
+    const skills=SKILLS.map(name=>{
+      const next=given.find(s=>fold(s.name)===fold(name))
+      return next?{...next,name}:current.find(s=>s.name===name)
+    }).filter(Boolean)
+    return super.setTutor({active:update.active,topic:'Anglais',skills})
+  }
+  async clearTutor(){await super.clearTutor();return this.setTutor({active:true})}
+}
+
+// Which learner the current request belongs to. Without one, the owner's own memory is used.
+export const learnerScope=new AsyncLocalStorage()
+const PERSONAL=new Set(['addMemory','removeMemory','clearMemories','setTutor','clearTutor'])
+export function scopedMemory(owner){
+  return new Proxy(owner,{get(target,key){
+    const learner=learnerScope.getStore()
+    if(learner&&key==='snapshot')return async()=>{
+      const [shared,own]=await Promise.all([target.snapshot(),learner.memory.snapshot()])
+      return {...shared,tutor:own.tutor,memories:own.memories,learnerName:learner.name}
+    }
+    if(learner&&key==='recordTurn')return learner.recordTurn
+    const from=learner&&PERSONAL.has(key)?learner.memory:target
+    const value=from[key]
+    return typeof value==='function'?value.bind(from):value
+  }})
+}
+
+export class Learners {
+  constructor({dir=join(process.cwd(),'work'),seats=5,now=Date.now}={}){
+    Object.assign(this,{dir,seats,now,list:[],memories:new Map(),loading:null,writing:Promise.resolve()})
+    this.file=join(dir,'learners.json')
+  }
+  load(){
+    return this.loading??=(async()=>{
+      try{
+        const raw=JSON.parse(await readFile(this.file,'utf8'))
+        if(Array.isArray(raw.learners))this.list=raw.learners.filter(l=>l&&cleanName(l.name)&&/^[0-9a-f-]{36}$/.test(l.id)&&l.secret&&l.code)
+      }catch(e){
+        if(e.code!=='ENOENT')await rename(this.file,`${this.file}.corrupt.${Date.now()}`).catch(()=>{})
+      }
+    })()
+  }
+  save(){
+    const text=JSON.stringify({learners:this.list},null,2)
+    return this.writing=this.writing.catch(()=>{}).then(async()=>{
+      await mkdir(dirname(this.file),{recursive:true})
+      const tmp=this.file+'.tmp'
+      await writeFile(tmp,text,{mode:0o600});await chmod(tmp,0o600);await rename(tmp,this.file)
+    })
+  }
+  memory(id){
+    let m=this.memories.get(id)
+    if(!m)this.memories.set(id,m=new LearnerMemory(join(this.dir,'learners',id+'.json')))
+    return m
+  }
+  async forget(gone){
+    if(!gone.length)return
+    this.list=this.list.filter(l=>!gone.includes(l))
+    await this.save()
+    for(const {id} of gone){this.memories.delete(id);await rm(join(this.dir,'learners',id+'.json'),{force:true})}
+  }
+  // Every read goes through here, so lapsed places open up without a timer.
+  async current(){
+    await this.load()
+    await this.forget(this.list.filter(l=>this.now()-l.seenAt>=AWAY_MS))
+    return this.list
+  }
+  async remove(id){
+    const found=(await this.current()).find(l=>l.id===id)
+    if(found)await this.forget([found])
+    return !!found
+  }
+  scoped(l){
+    return {id:l.id,name:l.name,code:l.code,memory:this.memory(l.id),recordTurn:async()=>{
+      if(!this.list.includes(l))return
+      l.turns++
+      const day=today(this.now())
+      if(l.lastDay!==day){l.lastDay=day;l.days++}
+      await this.save()
+    }}
+  }
+  async fromRequest(req,{visit=false}={}){
+    const raw=String(req.headers.cookie||'').split(/;\s*/).find(c=>c.startsWith(COOKIE+'='))?.slice(COOKIE.length+1)
+    if(!raw)return null
+    const [id,secret='']=raw.split('.')
+    const l=(await this.current()).find(x=>x.id===id)
+    if(!l||!sameText(l.secret,secret))return null
+    if(visit&&this.now()-l.seenAt>60000){l.seenAt=this.now();await this.save()}
+    return this.scoped(l)
+  }
+  hadCookie(req){return String(req.headers.cookie||'').includes(COOKIE+'=')}
+  cookie(learner,secure){
+    const {secret}=this.list.find(l=>l.id===learner.id)
+    return `${COOKIE}=${learner.id}.${secret}; Path=/; Max-Age=${30*24*3600}; HttpOnly;${secure?' Secure;':''} SameSite=Lax`
+  }
+  // checkCode(match) runs a guess through the caller's attempt limit and answers 'ok', 'wrong' or 'limited'.
+  // unlocksExtra tells whether the code is the owner's password. trusted is the Mac itself.
+  async join({name:rawName,code,trusted=false,checkCode,unlocksExtra}){
+    const name=cleanName(rawName)
+    if(!name)return {status:400,error:'Choose a name of 2 to 20 letters or numbers.'}
+    const given=String(code||'').trim()
+    const refused=r=>r==='limited'?{status:429,error:'Too many attempts. Try again in 15 minutes.'}:{status:403,needCode:true,error:'That code is not right.'}
+    const taken=(await this.current()).find(l=>fold(l.name)===fold(name))
+    if(taken){
+      if(!given)return {status:409,needCode:true,error:'That name is already taken. If it is you, enter your personal code.'}
+      const r=checkCode(()=>sameText(tidyCode(given),taken.code))
+      if(r!=='ok')return refused(r)
+      taken.seenAt=this.now();await this.save()
+      return {status:200,learner:this.scoped(taken)}
+    }
+    // Nothing is awaited between counting places and taking one, so two people can't get the last place.
+    const full=this.used()>=this.seats
+    if(full&&!trusted){
+      if(!given)return {status:409,needCode:true,error:'All places are taken for now. Enter the password to open an extra one.'}
+      const r=checkCode(()=>unlocksExtra(given))
+      if(r!=='ok')return refused(r)
+    }
+    const l={id:randomUUID(),secret:randomBytes(24).toString('base64url'),code:newCode(),name,extra:full,joinedAt:this.now(),seenAt:this.now(),turns:0,days:0,lastDay:''}
+    this.list.push(l)
+    await this.save()
+    const learner=this.scoped(l)
+    await learner.memory.setTutor({active:true})
+    return {status:200,learner}
+  }
+  used(){return this.list.filter(l=>!l.extra).length}
+  // What everyone may see: names and progress, never facts, codes or conversations.
+  async board({me=null,owner=false}={}){
+    const list=await this.current()
+    const rows=await Promise.all(list.map(async l=>{
+      const {tutor}=await this.memory(l.id).snapshot()
+      const skills=SKILLS.map(name=>({name,level:tutor.skills.find(s=>s.name===name)?.level||0}))
+      return {name:l.name,skills,stars:skills.reduce((n,s)=>n+s.level,0),turns:l.turns,days:l.days,you:l.id===me?.id,...(owner?{id:l.id}:{}),joinedAt:l.joinedAt}
+    }))
+    rows.sort((a,b)=>b.stars-a.stars||b.turns-a.turns||a.joinedAt-b.joinedAt)
+    const free=Math.max(0,this.seats-this.used())
+    const next=free?null:Math.min(...list.filter(l=>!l.extra).map(l=>l.seenAt+AWAY_MS))
+    return {seats:this.seats,free,nextFreeAt:next,learners:rows.map(({joinedAt,...r})=>r)}
+  }
+}

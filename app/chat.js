@@ -484,6 +484,14 @@ export function selectBrain(nextBrain,{silent=false}={}){
   if(!silent&&saved.rows.length)needsContext[brain]=true
 }
 
+// A new learner on this device starts without the previous person's conversation.
+export function forgetChat(){
+  saved.rows=[]
+  for(const k of BRAINS){needsContext[k]=false;delete sessions[k]}
+  messages.querySelectorAll('article').forEach(el=>el.remove())
+  count();store({rows:[],sessions:{},brain})
+}
+
 export function initChat(stop,notice,{onStateChange,defaultBrain=null,brains=null}={}){
   onChange=onStateChange
   for(const row of saved.rows)render(row)
