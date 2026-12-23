@@ -1,6 +1,6 @@
 # eli5
 
-Crypto, explained simply. Eli, a talking 3D character, answers any crypto question with an everyday comparison and a picture that builds up as he speaks. He also explains [Vitalik's articles](https://vitalik.eth.limo).
+Ethereum, explained simply. Eli, a talking 3D character, answers any question about Ethereum with an everyday comparison and a picture that builds up as he speaks. He also explains [Vitalik's articles](https://vitalik.eth.limo).
 
 **Try it: https://eli5.meebits.studio**
 
@@ -47,4 +47,4 @@ If other people use it, sign Claude Code in with an [API key](https://platform.c
 
 ## Credits
 
-Built on [Walter](https://github.com/MeebCo/walter-public) by MeebCo, by way of [Elliot](https://github.com/didierkrux/elliot-english-teacher). Eli is Meebit #16089. Code: [MIT](LICENSE). Bundled software and artwork: [NOTICE](NOTICE).
+Built on [Walter](https://github.com/MeebCo/walter-public) by MeebCo, by way of [Elliot](https://github.com/didierkrux/elliot-english-teacher). Eli is Meebit #6220, wearing the suit and glasses of #19522. Code: [MIT](LICENSE). Bundled software and artwork: [NOTICE](NOTICE).

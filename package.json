@@ -2,7 +2,7 @@
   "name": "eli5",
   "version": "0.1.0",
   "private": true,
-  "description": "Crypto and Vitalik's articles, explained simply by a 3D character on a picture board.",
+  "description": "Ethereum and Vitalik's articles, explained simply by a 3D character on a picture board.",
   "license": "MIT",
   "type": "module",
   "engines": {"node": ">=22"},

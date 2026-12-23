@@ -1,4 +1,4 @@
-// eli5: crypto and Vitalik's articles, explained simply by a 3D character on a picture board.
+// eli5: Ethereum and Vitalik's articles, explained simply by a 3D character on a picture board.
 import http from 'node:http'
 import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto'
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
@@ -21,7 +21,7 @@ const compress=promisify(gzip)
 const VERSION=JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8')).version
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.glb':'model/gltf-binary','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'}
 const PACKED=new Set(['.html','.js','.css','.json','.svg','.webmanifest'])
-const EXTRA={'/body/16089.glb':join(ROOT,'assets/16089.glb'),'/poses/16089.json':join(APP,'poses-male-high.json')}
+const EXTRA={'/body/6220.glb':join(ROOT,'assets/6220.glb'),'/poses/6220.json':join(APP,'poses-male-high.json')}
 const ARTICLE_PATH=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/
 const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 const LOOPBACK=/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/
@@ -218,8 +218,8 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
           const article=pathname==='/'?null:(await articles.all().catch(()=>[])).find(a=>a.path===pathname)
           if(remote)res.setHeader('Strict-Transport-Security','max-age=31536000')
           return await sendFile(req,res,join(APP,'index.html'),{id:article?pathname:'',origin:origin||here,url:(origin||here)+(article?pathname:'/'),
-            title:article?`${article.title}, explained simply`:'eli5 · Crypto, explained simply',
-            about:article?`Eli explains Vitalik’s article “${article.title}” with pictures and everyday comparisons, at your level.`:'Ask Eli anything about crypto, or pick one of Vitalik’s articles. He explains it with pictures, at your level.'})
+            title:article?`${article.title}, explained simply`:'eli5 · Ethereum, explained simply',
+            about:article?`Eli explains Vitalik’s article “${article.title}” with pictures and everyday comparisons, at your level.`:'Ask Eli anything about Ethereum, or pick one of Vitalik’s articles. He explains it with pictures, at your level.'})
         }
         if(pathname==='/boot'){
           const set=[]

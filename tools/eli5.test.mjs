@@ -134,7 +134,7 @@ test('article summaries are made once, even when asked for together',()=>serve(a
 test('saved answers still work when the limit is reached or eli5 is closed',()=>serve(async({call,cookie,calls})=>{
   const c=await cookie(), ask=body=>call('POST','/ask',{headers:{cookie:c},body})
   assert.equal((await ask({topic:'gas'})).status,200)
-  const no=await ask({topic:'nft'});assert.equal(no.status,429);assert.equal(JSON.parse(no.text).reason,'today')
+  const no=await ask({topic:'dao'});assert.equal(no.status,429);assert.equal(JSON.parse(no.text).reason,'today')
   assert.equal((await ask({topic:'gas'})).status,200);assert.equal(calls.length,1)
 },{limits:new Limits({limits:{...readLimits({}),allDay:1}})}))
 test('OPEN=0 stops new answers for the public only',()=>serve(async({call,cookie})=>{

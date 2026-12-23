@@ -61,7 +61,7 @@ function chain(scene,box){
 }
 
 function pairs(scene,box){
-  const wrap=el('div','pairs',el('div','pairHead',el('span','','In everyday life'),el('span'),el('span','','In crypto')))
+  const wrap=el('div','pairs',el('div','pairHead',el('span','','In everyday life'),el('span'),el('span','','On Ethereum')))
   scene.items.forEach((x,i)=>{
     const row=el('div','pair',el('div','card '+tone(4),picture(x.icon),el('strong','',x.label)),el('i','same','='),el('div','card '+tone(i%4),picture(x.icon2),el('strong','',x.label2)))
     row.dataset.id=x.id;wrap.append(row)

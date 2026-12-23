@@ -6,6 +6,8 @@ export function cueOpenness(cue){return opennessMap[cue]??0}
 // Cut only the opening from the original skin, in exact rest-pose model coordinates.
 // Supports both quantized Meshopt GLBs (via uRestMatrix) and uncompressed GLBs,
 // and computes rimZ dynamically from the loaded pose JSON (Male ~0.174, Female ~0.199).
+// A beard covers the mouth, so there it moves forward to the beard's front, and down to the gap the beard already has.
+const DROP=.014
 export async function createMouth(model,profileArg,posesPath){
   const profile=profileArg||await (await fetch('/character.json')).json()
   const isHuman=profile.human===true||(profile.human!==false&&(profile.head==='meebits_head_male'||profile.head==='meebits_head_female'))
@@ -32,6 +34,10 @@ export async function createMouth(model,profileArg,posesPath){
   }
   const rimZ=Number.isFinite(maxZ)?maxZ-0.001:0.174
 
+  let beard=null
+  model.traverse(o=>{if(o.isSkinnedMesh&&/^meebits_jaw_.*(full|big|stubble)/.test(o.name))beard=o})
+  const drop=beard?DROP:0
+
   const opening={value:new T.Vector4(0,0,0,0)}
   const uRestMatrix={value:restMatrix}
   const uRimZ={value:rimZ}
@@ -53,10 +59,30 @@ export async function createMouth(model,profileArg,posesPath){
     )
   }
   skin.material=skinMaterial
+  let forward=0
+  if(beard){
+    const index=beard.skeleton.bones.indexOf(bone)
+    const rest=bone.matrixWorld.clone().multiply(beard.skeleton.boneInverses[index]).multiply(beard.bindMatrix)
+    // How far the beard's front stands out from the face.
+    const p=beard.geometry.attributes.position,v=new T.Vector3();let front=rimZ
+    for(let i=0;i<p.count;i++)front=Math.max(front,v.fromBufferAttribute(p,i).applyMatrix4(rest).z)
+    forward=front-rimZ
+    const hair=beard.material.clone()
+    hair.customProgramCacheKey=()=>'meebit-beard-'+profile.id
+    hair.onBeforeCompile=s=>{
+      s.uniforms.opening=opening;s.uniforms.uRestMatrix={value:rest}
+      s.vertexShader='uniform mat4 uRestMatrix;\nvarying vec3 restPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrestPoint = (uRestMatrix * vec4(position, 1.0)).xyz;')
+      s.fragmentShader='uniform vec4 opening;\nvarying vec3 restPoint;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+        if (restPoint.z > 0.0 && restPoint.x > opening.x && restPoint.x < opening.y && restPoint.y > opening.z && restPoint.y < opening.w) discard;`)
+    }
+    beard.material=hair
+  }
 
   const shapes={}
-  for(const [cue,parts] of Object.entries(poses)){
+  for(const [cue,raw] of Object.entries(poses)){
     if(cue==='A')continue
+    const parts=Object.fromEntries(Object.entries(raw).map(([name,points])=>[name,points.map(([x,y,z])=>[x,y-drop,z+forward])]))
     const group=new T.Group()
     for(const [name,points] of Object.entries(parts)){
       const geo=new T.BufferGeometry()
@@ -66,7 +92,7 @@ export async function createMouth(model,profileArg,posesPath){
       const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
       group.add(mesh)
     }
-    const rim=(parts.MeebitMouth_Interior2||[]).filter(p=>p[2]>rimZ)
+    const rim=(parts.MeebitMouth_Interior2||[]).filter(p=>p[2]>rimZ+forward)
     if(!rim.length)throw Error('No mouth opening for cue '+cue)
     const xs=rim.map(p=>p[0]),ys=rim.map(p=>p[1])
     const rect=new T.Vector4(Math.min(...xs),Math.max(...xs),Math.min(...ys),Math.max(...ys))

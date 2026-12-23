@@ -35,9 +35,9 @@ function home(push=true){
   stop();request?.abort();request=null;thinking=false
   history=[];article=null;lesson=null;board.clear();$('#next').replaceChildren()
   if(push&&location.pathname!=='/')window.history.pushState(null,'','/')
-  document.title='eli5 · Crypto, explained simply'
+  document.title='eli5 · Ethereum, explained simply'
   view('home')
-  say(me.known.length?`Welcome back! Last time we looked at ${me.known.at(-1)}. What’s next?`:'Hi, I’m Eli! Pick something, or ask me anything about crypto.')
+  say(me.known.length?`Welcome back! Last time we looked at ${me.known.at(-1)}. What’s next?`:'Hi, I’m Eli! Pick something, or ask me anything about Ethereum.')
 }
 function openArticle(path,push=true){
   if(push&&location.pathname!==path)window.history.pushState(null,'',path)
@@ -50,7 +50,7 @@ function route(){
   }
   if(me.level)return home(false)
   view('levels')
-  say(waitingPath?'Hi, I’m Eli! Tell me your level, and I’ll explain this article.':'Hi, I’m Eli! I explain crypto with pictures. First, a quick question.')
+  say(waitingPath?'Hi, I’m Eli! Tell me your level, and I’ll explain this article.':'Hi, I’m Eli! I explain Ethereum with pictures. First, a quick question.')
 }
 function pickLevel(id){
   const first=!me.level, changed=me.level!==id
@@ -174,11 +174,11 @@ async function play(from){
     const beat=l.beats[i]
     if(!beat)break
     l.at=i;drawDots()
+    const before=l.beats.slice(0,i+1).flatMap(b=>b.show)
+    board.reveal(before,beat.show);say(beat.say)
     // Give the voice a moment, but never keep someone waiting for it.
     const clip=await Promise.race([fetchClip(beat),new Promise(r=>setTimeout(r,6000,null))])
     if(token!==playToken)return
-    const before=l.beats.slice(0,i+1).flatMap(b=>b.show)
-    board.reveal(before,beat.show);say(beat.say)
     if(l.beats[i+1])fetchClip(l.beats[i+1])
     if(beat.show.length)body?.setDeskDisplay({visual:{key:l.key+':'+i}})
     const sound=await playable(clip,beat.say)
@@ -291,7 +291,7 @@ async function start(){
   try{
     const {stage}=await import('./stage.js')
     const calm=matchMedia('(prefers-reduced-motion: reduce)')
-    const b=await stage($('#stage'),()=>{},{id:16089,name:'Eli',label:'Eli',head:'meebits_head_male',human:true},{props:false})
+    const b=await stage($('#stage'),()=>{},{id:6220,name:'Eli',label:'Eli',head:'meebits_head_male',human:true},{props:false})
     b.setLayout('center')
     let last=performance.now()
     const frame=now=>{

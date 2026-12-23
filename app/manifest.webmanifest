@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "eli5 · Crypto, explained simply",
+  "name": "eli5 · Ethereum, explained simply",
   "short_name": "eli5",
-  "description": "Crypto and Vitalik's articles, explained with pictures at your level.",
+  "description": "Ethereum and Vitalik's articles, explained with pictures at your level.",
   "lang": "en",
   "start_url": "/",
   "scope": "/",
