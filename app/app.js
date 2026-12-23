@@ -11,7 +11,22 @@ const TICK='M5 12.5l4.5 4.5L19 7.5', ARROW='M9 5l7 7-7 7'
 const SOUND={on:'M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11',off:'M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 9.500l5 5M21 9.500l-5 5'}
 const PLAY={play:'M8 5l11 7-11 7z',pause:'M7 5h3.4v14H7zM13.6 5H17v14h-3.4z',replay:'M4.5 12a7.5 7.5 0 1 0 2.6-5.7M4.5 4.5v4.4h4.4'}
 const ARTICLE=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/, LEARN=/^\/learn\/([a-z0-9]{2,20})$/
-const ARTICLE_LINK=/vitalik\.(?:eth\.(?:limo|link)|ca)(\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html)/i
+const VITALIK=/^(?:www\.)?vitalik\.(?:eth\.(?:limo|link)|ca)$/
+// Which article an address means. One of Vitalik's is known by its path, any other page by its whole address.
+function refOf(text){
+  let s=String(text||'').trim().replace(/^\/+/,'')
+  if(ARTICLE.test('/'+s))return '/'+s
+  if(!/^https?:\/+[^/]/i.test(s)||/\s/.test(s))return null
+  try{
+    const u=new URL(s.replace(/^https?:\/+/i,'https://'));u.hash=''
+    if(!u.hostname.includes('.')||u.username||u.port)return null
+    if((VITALIK.test(u.hostname)||u.host===location.host)&&ARTICLE.test(u.pathname))return u.pathname
+    return u.host===location.host?null:'/'+u.href
+  }catch{return null}
+}
+const hereRef=()=>refOf(location.pathname+location.search)
+const hostOf=ref=>{try{return new URL(ref.slice(1)).hostname.replace(/^www\./,'')}catch{return ''}}
+const sourceName=a=>a?.host?`From ${a.host}`:'Vitalik’s article'
 const SECTIONS={'/':'home','/articles':'articles','/progress':'progress'}
 const TITLE='eli5 · Ethereum, explained like I’m 5'
 const board=createBoard($('#board'))
@@ -65,9 +80,9 @@ function leaveLesson(){
 function route(){
   const path=location.pathname
   if(path==='/share')return shared()
-  const topic=topicOf(path.match(LEARN)?.[1]), reads=ARTICLE.test(path)
+  const topic=topicOf(path.match(LEARN)?.[1]), reads=hereRef()
   if(!me.level){
-    waitingPath=topic||reads?path:null
+    waitingPath=topic||reads?path+location.search:null
     view('welcome');document.title=TITLE
     return say(reads?'Hi, I’m Eli! Tell me where you are, and I’ll explain this article.':'Hi, I’m Eli! I explain Ethereum with pictures. First, a quick question.')
   }
@@ -76,8 +91,8 @@ function route(){
     history=[];return ask({topic:topic.id})
   }
   if(reads){
-    if(lesson&&article?.path===path)return view('lesson')
-    history=[];return ask({article:path})
+    if(lesson&&article?.path===reads)return view('lesson')
+    history=[];return ask({article:reads})
   }
   if(path==='/ask'&&lesson)return view('lesson')
   const name=SECTIONS[path]
@@ -89,7 +104,7 @@ function route(){
     if(new URLSearchParams(location.search).has('ask')){window.history.replaceState(null,'','/');$('#question').focus()}
   }else if(name==='articles'){
     document.title='Vitalik’s articles, explained simply · eli5';showArticles()
-    say('Pick an article, and I’ll give you the simple version.')
+    say('Pick an article, or paste the link of any article. I’ll give you the simple version.')
   }else{
     document.title='My progress · eli5';drawProgress()
     say(ideas.length?`You already know ${ideas.length} ${ideas.length===1?'idea':'ideas'}. Nice work!`:'Nothing here yet. Pick a first topic, and it will show up here.')
@@ -98,8 +113,8 @@ function route(){
 // Something shared to the installed app: an article link opens that article, anything else is a question.
 function shared(){
   const p=new URLSearchParams(location.search), all=['url','text','title'].map(k=>p.get(k)||'').join(' ').trim()
-  const link=all.match(ARTICLE_LINK)||all.match(/eli5[\w.-]*(\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html)/i)
-  window.history.replaceState(null,'',link?link[1]:'/')
+  const link=refOf(all.match(/https?:\/\/[^\s<>"]+/i)?.[0])
+  window.history.replaceState(null,'',link||'/')
   if(!link&&all&&!me.level)setLevel('new')
   route()
   if(!link&&all)ask({question:(p.get('text')||p.get('title')||all).slice(0,500)})
@@ -140,11 +155,11 @@ function drawProgress(){
   const row=(name,part,whole)=>{const m=make('div','meter',make('i'));m.setAttribute('role','img');meter(m,part,whole,`${name}: ${part} of ${whole}`);return make('div','stat',make('strong','',name),make('span','',`${part} of ${whole}`),m)}
   $('#stats').replaceChildren(row('All topics',n,all),...boot.chapters.map(c=>{
     const topics=boot.topics.filter(t=>t.chapter===c.id);return row(c.name,topics.filter(t=>done.has('t:'+t.id)).length,topics.length)
-  }),make('p','lead fine',read?`${read} of Vitalik’s ${read===1?'article':'articles'} read.`:'No article read yet.'))
+  }),make('p','lead fine',read?`${read} ${read===1?'article':'articles'} read.`:'No article read yet.'))
   $('#ideasLead').textContent=ideas.length?'Tap one to see it again.':'Nothing yet. Every idea Eli explains is added here.'
   $('#ideas').replaceChildren(...ideas.map(b=>{
     const n=make('button',b.c===fresh?'new':'',b.c);n.type='button'
-    n.onclick=()=>{unlock();if(b.t&&topicOf(b.t))go('/learn/'+b.t);else if(b.a)go(b.a);else ask({question:b.q||`What is ${b.c}?`})};return n
+    n.onclick=()=>{unlock();if(b.t&&topicOf(b.t))go('/learn/'+b.t);else if(b.a&&refOf(b.a))go(refOf(b.a));else ask({question:b.q||`What is ${b.c}?`})};return n
   }).reverse())
   fresh=null
 }
@@ -156,18 +171,27 @@ function forget(){
 
 // ---- Asking
 async function ask(what){
-  if(what.question!==undefined){what.question=what.question.trim();if(!what.question)return}
+  if(what.question!==undefined){
+    what.question=what.question.trim()
+    if(!what.question)return
+    // A link on its own is an article to explain.
+    const link=!what.article&&!/\s/.test(what.question)&&refOf(what.question)
+    if(link){history=[];what={article:link}}
+  }
   stop();request?.abort()
   const mine=request=new AbortController()
   const previous=lesson, scene=board.describe(), summary=what.article&&!what.question
   const asked=what.topic?topicOf(what.topic).question:what.question||(what.tune==='simpler'?'Explain that more simply.':what.tune==='deeper'?'Go one step deeper.':'Explain this article.')
   if(what.topic){history=[];article=null;push('/learn/'+what.topic);document.title=`${asked} · eli5`}
   const next=lesson={beats:[],ended:false,key:null,at:0,playing:true,asked,topic:what.topic||null,summary:null,picture:what.tune?previous?.picture:null,again:what.topic||summary?what:previous?.again}
+  // Finding out whether the browser allows sound yet takes a moment, so it starts now.
+  if(boot.voice&&soundOn()&&!canPlay())next.ready=unlock()
   thinking=true;view('lesson');$('#next').replaceChildren();drawDots()
   // Questions asked while reading an article stay about that article.
   if(what.topic||(summary&&article?.path!==what.article))setSource(null,false)
   if(!what.tune)board.clear()
-  setAsked(summary?'Vitalik’s article':'You asked',summary?(article?.title||'…'):asked)
+  const outside=summary&&!ARTICLE.test(what.article)
+  setAsked(summary?(article?.path===what.article?sourceName(article):outside?'Article':'Vitalik’s article'):'You asked',summary?(article?.path===what.article?article.title:outside?hostOf(what.article):'…'):asked)
   $('#share').hidden=!what.topic&&!article
   document.body.classList.add('waiting')
   say(summary?'Let me read that article for you…':'Let me draw that for you…')
@@ -179,7 +203,7 @@ async function ask(what){
     else{
       // Back to the answer that was on the board, with its picture.
       if(lesson.picture&&board.draw(lesson.picture))board.revealAll()
-      setAsked(lesson.summary?'Vitalik’s article':'You asked',lesson.summary?article?.title||lesson.asked:lesson.asked);drawDots();choices(lesson.choices||[])
+      setAsked(lesson.summary?sourceName(article):'You asked',lesson.summary?article?.title||lesson.asked:lesson.asked);drawDots();choices(lesson.choices||[])
     }
   }
   try{
@@ -212,14 +236,17 @@ function setSource(a,move=true){
   if(!a)return
   $('#original').href=a.url;$('#original').setAttribute('aria-label',`Read the original: ${a.title}`)
   document.title=`${a.title}, explained simply`
-  if(move)push(a.path)
+  if(!move)return
+  // The address shows where the article really lives: eli5, then the article's own address.
+  if(hereRef()===a.path)window.history.replaceState(null,'',a.address||a.path)
+  else push(a.address||a.path)
 }
 function take(l,e,summary){
   if(e.type==='start'){
     if(e.article){
       if(article?.path!==e.article.path)history=[]
       setSource(e.article);$('#share').hidden=false
-      if(summary){l.summary=e.article.path;setAsked('Vitalik’s article',e.article.title)}
+      if(summary){l.summary=e.article.path;setAsked(sourceName(e.article),e.article.title)}
     }else if(!l.topic){push('/ask');document.title=TITLE}
   }else if(e.type==='scene'){
     document.body.classList.remove('waiting')
@@ -228,7 +255,7 @@ function take(l,e,summary){
   }else if(e.type==='beat'){
     document.body.classList.remove('waiting')
     l.beats.push({say:e.say,show:e.show,clip:null,url:e.voice});drawDots()
-    if(l.beats.length===1){thinking=false;play(0)}
+    if(l.beats.length===1){thinking=false;begin(l)}
     else if(l.beats.length===l.at+2)fetchClip(l.beats[l.at+1])
     l.wake?.()
   }else if(e.type==='end'){
@@ -261,7 +288,21 @@ const fetchClip=b=>b.clip??=boot.voice&&soundOn()?loadClip(b.url).then(c=>{if(!c
 const soundOn=()=>store.get('sound')!=='off'
 function stop(){
   playToken++;body?.cancel();quiet?.();quiet=null
-  if(lesson)lesson.playing=false
+  if(lesson){lesson.playing=false;lesson.held=false}
+  document.body.classList.remove('held')
+}
+// Browsers only let a page make sound after a tap. After a reload there has been none,
+// so Eli waits with the picture and a Play button instead of rushing through without his voice.
+async function begin(l){
+  if(boot.voice&&soundOn()&&!canPlay()){
+    await (l.ready||unlock())
+    if(lesson!==l||l.at||!l.playing)return
+    if(!canPlay()){
+      l.playing=false;l.held=true;document.body.classList.add('held');drawDots()
+      return say('Tap play, and I’ll explain it.')
+    }
+  }
+  play(0)
 }
 let quiet=null
 async function play(from){
@@ -345,7 +386,8 @@ async function showArticles(){
 }
 function drawArticles(){
   const typed=$('#search').value, link=typed.match(/\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html/)
-  if(link&&list.some(a=>a.path===link[0])){$('#search').value='';$('#search').blur();return go(link[0])}
+  const pasted=link&&list.some(a=>a.path===link[0])?link[0]:/^\s*https?:\/\/\S+\.\S+\s*$/i.test(typed)?refOf(typed):null
+  if(pasted){$('#search').value='';$('#search').blur();unlock();return go(pasted)}
   const words=typed.toLowerCase().split(/\s+/).filter(Boolean)
   const found=list.filter(a=>words.every(w=>a.title.toLowerCase().includes(w)||a.date.startsWith(w)))
   let year=''
@@ -416,6 +458,8 @@ async function start(){
   $('#search').oninput=()=>list&&drawArticles()
   $('#forget').onclick=forget
   for(const d of document.querySelectorAll('dialog')){d.querySelector('.close').onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()}}
+  $('#tapPlay').onclick=togglePlay
+  $('#lesson').addEventListener('click',e=>{if(lesson?.held&&!e.target.closest('button,a,input'))togglePlay()})
   $('#play').onclick=togglePlay;$('#prev').onclick=()=>step(-1);$('#nextStep').onclick=()=>step(1)
   $('#share').onclick=async()=>{
     const data={title:document.title,url:location.href}

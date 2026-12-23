@@ -11,6 +11,7 @@ import {Articles,SITE} from './articles.mjs'
 import {Answers,replay} from './answers.mjs'
 import {askClaude} from './brain.mjs'
 import {Limits} from './limits.mjs'
+import {Pages,normalizeUrl} from './pages.mjs'
 import {canListen,MAX_CLIP,transcribe} from './listen.mjs'
 import {closeVoice,hasVoice,speak,warmVoice} from './speech.mjs'
 import {CHAPTERS,LEVELS,TOPICS,TUNES,ReplyReader,buildMessage,clean,instructions,levelById} from './teacher.mjs'
@@ -24,6 +25,9 @@ const PACKED=new Set(['.html','.js','.css','.json','.svg','.webmanifest'])
 const EXTRA={'/body/6220.glb':join(ROOT,'assets/6220.glb'),'/poses/6220.json':join(APP,'poses-male-high.json')}
 const ARTICLE_PATH=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/
 const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+// An article anywhere: eli5's own address followed by the article's address. Proxies may turn // into /.
+const PAGE_PATH=/^\/https?:\/{1,2}[^/]/i
+const VITALIK=new Set(['vitalik.eth.limo','vitalik.eth.link','vitalik.ca','www.vitalik.ca'])
 const LEARN_PATH=/^\/learn\/([a-z0-9]{2,20})$/
 const PAGES={'/':null,'/articles':'Vitalik’s articles, explained simply','/progress':'My progress','/share':null,'/ask':null}
 // Pictures for every emoji, the same on every device (Fluent Emoji, see NOTICE).
@@ -55,7 +59,7 @@ function cookieKey(dir){
 
 export const isRemote=req=>!LOOPBACK.test(req.headers.host||'')||['forwarded','x-forwarded-for','x-real-ip','cf-connecting-ip'].some(h=>req.headers[h]!==undefined)
 
-export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=askClaude,articles=new Articles(),limits=null,answers=null}={}){
+export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=askClaude,articles=new Articles(),pages=new Pages(),limits=null,answers=null}={}){
   let origin=null
   try{const u=new URL(env.PUBLIC_ORIGIN||'');if(u.protocol==='https:')origin=u.origin}catch{}
   const open=String(env.OPEN??'1')!=='0'
@@ -65,6 +69,17 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
   const key=cookieKey(stateDir)
   const mac=text=>createHmac('sha256',key).update(text).digest('base64url').slice(0,24)
   const files=new Map(), told=new Map()
+  // Which article an address means: one of Vitalik's by its path, or any public page by its full address.
+  function readRef(text){
+    if(typeof text!=='string'||text.length>2000)return null
+    if(ARTICLE_PATH.test(text))return {path:text}
+    if(!PAGE_PATH.test(text.startsWith('/')?text:'/'+text))return null
+    const url=normalizeUrl(text)
+    if(!url)return null
+    const u=new URL(url)
+    if(VITALIK.has(u.hostname)||(origin&&u.host===new URL(origin).host))return ARTICLE_PATH.test(u.pathname)?{path:u.pathname}:VITALIK.has(u.hostname)?{url}:null
+    return {url}
+  }
   let lastAsk=0
 
   const cookies=req=>Object.fromEntries(String(req.headers.cookie||'').split(/;\s*/).map(c=>{const i=c.indexOf('=');return [c.slice(0,i),c.slice(i+1)]}))
@@ -113,21 +128,30 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
     const remote=isRemote(req), level=levelById(data.level), tune=Object.hasOwn(TUNES,data.tune||'')?data.tune:null
     const topic=TOPICS.find(t=>t.id===data.topic)||null
     let question=topic?topic.question:clean(data.question,500)
-    let path=typeof data.article==='string'&&ARTICLE_PATH.test(data.article)?data.article:null
+    // A question that is nothing but a link asks for that page to be explained.
+    const linked=!topic&&!tune&&/^https?:\/\/\S+$/i.test(question)?readRef(question):null
+    if(linked)question=''
+    const ref=linked||(topic?null:readRef(data.article))
+    let path=ref?.path||null, url=ref?.url||null
     const history=(Array.isArray(data.history)?data.history:[]).slice(-6).map(h=>({q:clean(h?.q,300),a:clean(h?.a,1200)})).filter(h=>h.q&&h.a)
-    if(!question&&!tune&&!path)return {status:400,error:'Ask a question first.'}
+    if(!question&&!tune&&!path&&!url)return {status:400,error:'Ask a question first.'}
 
     let close=[]
     if(!topic&&!tune&&question){
       const found=await articles.find(question).catch(()=>null)
-      if(found?.match&&found.match.path!==path){path=found.match.path;history.length=0;if(/^\s*(?:explain|summari[sz]e|what(?:’s|'s| is)|tell me)\b/i.test(question)||question.includes('/general/'))question=''}
-      else if(!path)close=found?.close||[]
+      if(found?.match&&found.match.path!==path){path=found.match.path;url=null;history.length=0;if(/^\s*(?:explain|summari[sz]e|what(?:’s|'s| is)|tell me)\b/i.test(question)||question.includes('/general/'))question=''}
+      else if(!path&&!url)close=found?.close||[]
     }
     const entry=path?(await articles.all().catch(()=>[])).find(a=>a.path===path):null
     if(path&&!entry)return {status:404,error:'That article is not on Vitalik’s site, or his site cannot be reached right now.'}
+    let page=null
+    if(url){
+      if(!limits.allow('p',who,60))return {status:429,error:sayWhy.slow}
+      try{page=await pages.read(url)}catch(e){return {status:404,error:`${e.message} Eli can only read articles that anyone can open without signing in.`}}
+    }
 
     // Home page questions, article summaries, and the follow-ups that a saved answer suggested.
-    const base=topic?`${level.id}|topic|${topic.id}`:path&&!question&&!tune?`${level.id}|article|${path}`:null
+    const base=topic?`${level.id}|topic|${topic.id}`:path&&!question&&!tune?`${level.id}|article|${path}`:page&&!question&&!tune?`${level.id}|page|${url}`:null
     let saveAs=base
     if(!saveAs&&!tune&&question&&typeof data.from==='string'){
       const parent=answers.get(data.from)
@@ -149,7 +173,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
     const send=o=>{if(!res.writableEnded&&!res.destroyed)res.write(JSON.stringify(o)+'\n')}
     const emit=o=>{if(o.type==='beat'){send({...o,voice:`/voice/${turn}/${lines.length}`});lines.push(o.say)}else send(o)}
     const finish=a=>{send({type:'end',concept:a.concept,next:a.next,key:saveAs||null});res.end()}
-    send({type:'start',article:entry?{path,title:entry.title,date:entry.date,url:SITE+path}:null,left:booking?.left??null})
+    send({type:'start',article:entry?{path,address:'/'+SITE+path,title:entry.title,date:entry.date,url:SITE+path}:page?{path:'/'+url,address:'/'+url,title:page.title,date:null,url,host:page.host}:null,left:booking?.left??null})
 
     if(kept){replay(kept,emit);return finish(kept),null}
     if(making){
@@ -171,7 +195,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
     }
     let usd=null
     try{
-      const article=path?await articles.read(path):null
+      const article=path?await articles.read(path):page
       const reader=new ReplyReader(emit)
       const known=saveAs?[]:tidyMe(data).known
       const reply=await ask({
@@ -217,19 +241,23 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
       // Only this computer and the public address may talk to eli5, which also stops other sites from reaching it.
       if(remote?!origin||host!==new URL(origin).host:!LOOPBACK.test(host))return send(403,{})
       const here=remote?origin:'http://'+host
-      const {pathname}=new URL(req.url,here)
+      const {pathname,search}=new URL(req.url,here)
       let visitor=visitorOf(req)
       const address=remote?String(req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']||'').split(',')[0].trim()||'unknown':'local'
 
       if(req.method==='GET'||req.method==='HEAD'){
         const learn=TOPICS.find(t=>t.id===pathname.match(LEARN_PATH)?.[1])
-        if(Object.hasOwn(PAGES,pathname)||learn||ARTICLE_PATH.test(pathname)){
-          const article=ARTICLE_PATH.test(pathname)?(await articles.all().catch(()=>[])).find(a=>a.path===pathname):null
-          const own=article||learn||PAGES[pathname]
+        // The page is not fetched here: only when someone asks for the explanation.
+        const ref=ARTICLE_PATH.test(pathname)||PAGE_PATH.test(pathname)?readRef(ARTICLE_PATH.test(pathname)?pathname:pathname+search):null
+        if(Object.hasOwn(PAGES,pathname)||learn||ref){
+          const article=ref?.path?(await articles.all().catch(()=>[])).find(a=>a.path===ref.path):null
+          const outside=ref?.url?new URL(ref.url).hostname.replace(/^www\./,''):null
+          const address=article?'/'+SITE+article.path:outside?'/'+ref.url:pathname
+          const own=article||outside||learn||PAGES[pathname]
           if(remote)res.setHeader('Strict-Transport-Security','max-age=31536000')
-          return await sendFile(req,res,join(APP,'index.html'),{id:own?pathname:'',origin:origin||here,url:(origin||here)+(own?pathname:'/'),
-            title:article?`${article.title}, explained simply`:learn?`${learn.question} Explained simply · eli5`:PAGES[pathname]?`${PAGES[pathname]} · eli5`:'eli5 · Ethereum, explained like I’m 5',
-            about:article?`Eli explains Vitalik’s article “${article.title}” with pictures and everyday comparisons, at your level.`:learn?`${learn.question} Eli explains it with a picture and an everyday comparison, at your level.`:'Explain like I’m 5: ask Eli anything about Ethereum, or pick one of Vitalik’s articles. He explains it with pictures, at your level.'})
+          return await sendFile(req,res,join(APP,'index.html'),{id:own?address:'',origin:origin||here,url:(origin||here)+(own?address:'/'),robots:outside?'noindex':'index,follow',
+            title:article?`${article.title}, explained simply`:outside?`An article from ${outside}, explained simply · eli5`:learn?`${learn.question} Explained simply · eli5`:PAGES[pathname]?`${PAGES[pathname]} · eli5`:'eli5 · Ethereum, explained like I’m 5',
+            about:article?`Eli explains Vitalik’s article “${article.title}” with pictures and everyday comparisons, at your level.`:outside?`Eli explains this article from ${outside} with pictures and everyday comparisons, at your level.`:learn?`${learn.question} Eli explains it with a picture and an everyday comparison, at your level.`:'Explain like I’m 5: ask Eli anything about Ethereum, or paste the link of any article. He explains it with pictures, at your level.'})
         }
         const picture=pathname.match(/^\/emoji\/([0-9a-f]{2,6}(?:-[0-9a-f]{2,6}){0,7})\.svg$/)
         if(picture){
@@ -297,7 +325,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
     }
   })
   server.headersTimeout=15000;server.requestTimeout=30000;server.maxConnections=300
-  return {server,limits,answers,articles}
+  return {server,limits,answers,articles,pages}
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

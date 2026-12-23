@@ -6,6 +6,8 @@ const svg=(tag,attrs={},...kids)=>{const n=document.createElementNS(SVG,tag);for
 const tone=i=>`t${i%5}`
 const number=n=>Math.abs(n)>=1e15?String(n):n.toLocaleString('en-US',{maximumFractionDigits:Math.abs(n)<10?2:Math.abs(n)<1000?1:0})
 const picture=(icon,cls='icon')=>emoji(icon,cls)
+// A picture placed on the page like a sticker, each at its own slight angle.
+const sticker=(icon,i)=>emoji(icon,'icon sticker k'+i%4)
 
 // A toy fingerprint: four characters that change completely when anything in the block changes.
 export function fingerprint(text){
@@ -64,19 +66,19 @@ function chain(scene,box){
 function pairs(scene,box){
   const wrap=el('div','pairs',el('div','pairHead',el('span','','In everyday life'),el('span'),el('span','','On Ethereum')))
   scene.items.forEach((x,i)=>{
-    const row=el('div','pair',el('div','card tint '+tone(4),picture(x.icon),el('strong','',x.label)),el('i','same','='),el('div','card tint '+tone(i%4),picture(x.icon2),el('strong','',x.label2)))
+    const row=el('div','pair',el('div','card',sticker(x.icon,i),el('strong','',x.label)),el('i','same','='),el('div','card',sticker(x.icon2,i+2),el('strong','',x.label2)))
     row.dataset.id=x.id;wrap.append(row)
   })
   box.append(wrap)
 }
 function stack(scene,box){
   const wrap=el('div','stack')
-  scene.items.forEach((x,i)=>{const n=el('div','layer tint '+tone(i),picture(x.icon),el('div','',el('strong','',x.label),x.note?el('span','',x.note):null));n.dataset.id=x.id;wrap.append(n)})
+  scene.items.forEach((x,i)=>{const n=el('div','layer',sticker(x.icon,i),el('div','',el('strong','',x.label),x.note?el('span','',x.note):null));n.dataset.id=x.id;wrap.append(n)})
   box.append(wrap)
 }
 function compare(scene,box){
   const wrap=el('div','compare')
-  scene.items.forEach((x,i)=>{const n=el('div','col tint '+tone(i),el('div','colHead',picture(x.icon),el('strong','',x.label)),el('ul','',...x.points.map(p=>el('li','',p))));n.dataset.id=x.id;wrap.append(n)})
+  scene.items.forEach((x,i)=>{const n=el('div','col',el('div','colHead',sticker(x.icon,i),el('strong','',x.label)),el('ul','',...x.points.map(p=>el('li','',p))));n.dataset.id=x.id;wrap.append(n)})
   box.append(wrap)
 }
 
@@ -125,7 +127,7 @@ function chart(scene,box){
 
 function map(scene,box){
   const wrap=el('div','map '+scene.layout), lines=svg('svg',{class:'wires','aria-hidden':'true'}), tags=el('div','tags')
-  const nodes=new Map(scene.items.map((x,i)=>{const n=el('div','node',picture(x.icon,'icon toy '+tone(i)),el('strong','',x.label),x.note?el('span','',x.note):null);n.dataset.id=x.id;return [x.id,n]}))
+  const nodes=new Map(scene.items.map((x,i)=>{const n=el('div','node',sticker(x.icon,i),el('strong','',x.label),x.note?el('span','',x.note):null);n.dataset.id=x.id;return [x.id,n]}))
   wrap.append(lines,...nodes.values(),tags)
   const links=scene.links.map(l=>{
     const path=svg('path',{class:'wire'}), dot=svg('circle',{r:6,class:'dot'}), tag=l.label?el('span','tag',l.label):null

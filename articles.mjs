@@ -5,7 +5,7 @@ const MAX_TEXT=90000          // about 22,000 tokens; only a handful of articles
 const LIST_TTL=3600e3, ARTICLE_TTL=24*3600e3
 
 const ENTITIES={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',mdash:'—',ndash:'–',hellip:'…',rsquo:'’',lsquo:'‘',ldquo:'“',rdquo:'”',times:'×'}
-const decode=s=>s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi,(all,d,h,n)=>{
+export const decode=s=>s.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi,(all,d,h,n)=>{
   const code=d?Number(d):h?parseInt(h,16):0
   return code?(code<0x110000?String.fromCodePoint(code):''):ENTITIES[n]??all
 })
@@ -25,11 +25,16 @@ export function parseList(html){
   return list
 }
 
+// Plain text that keeps the shape of the page: headings, lists, table cells and where the pictures were.
+export function htmlToText(html){
+  const body=html.replace(/<(script|style|svg|title)\b[\s\S]*?<\/\1>/gi,' ').replace(/<!--[\s\S]*?-->/g,' ').replace(/<img\b[^>]*>/gi,' [picture] ')
+    .replace(/<h[1-6][^>]*>/gi,'\n\n## ').replace(/<li[^>]*>/gi,'\n- ').replace(/<\/(?:p|h[1-6]|tr|ul|ol|figure|blockquote|div)>|<br\s*\/?>/gi,'\n').replace(/<\/t[dh]>/gi,' | ')
+  return decode(body.replace(/<[^>]+>/g,'')).replace(/[ \t]+/g,' ').replace(/\s*\n\s*\n\s*/g,'\n\n').replace(/ ?\n ?/g,'\n').trim()
+}
+
 export function articleText(html){
   let body=html.slice(Math.max(0,html.search(/<\/h1>/i)))
-  body=body.replace(/<(script|style|svg|title)\b[\s\S]*?<\/\1>/gi,' ').replace(/<!--[\s\S]*?-->/g,' ').replace(/<img\b[^>]*>/gi,' [picture] ')
-    .replace(/<h[1-6][^>]*>/gi,'\n\n## ').replace(/<li[^>]*>/gi,'\n- ').replace(/<\/(?:p|h[1-6]|tr|ul|ol|figure|blockquote|div)>|<br\s*\/?>/gi,'\n').replace(/<\/t[dh]>/gi,' | ')
-  const text=decode(body.replace(/<[^>]+>/g,'')).replace(/[ \t]+/g,' ').replace(/\s*\n\s*\n\s*/g,'\n\n').replace(/ ?\n ?/g,'\n').replace(/^\s*\d{4} \w{3} \d{2}\s*(?:See all posts)?\s*/,'').trim()
+  const text=htmlToText(body).replace(/^\s*\d{4} \w{3} \d{2}\s*(?:See all posts)?\s*/,'').trim()
   return text.length>MAX_TEXT?{text:text.slice(0,MAX_TEXT),cut:true}:{text,cut:false}
 }
 

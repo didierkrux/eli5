@@ -7,7 +7,7 @@ Ethereum, explained simply. Eli, a talking 3D character, answers any question ab
 - **Your level.** Pick one of four, from "I'm brand new" to "I know my way around". "Simpler, please" and "Go deeper" adjust it.
 - **Learn.** Fifteen topics in four chapters, each with its own address (`/learn/gas`), so a lesson can be shared and bookmarked.
 - **Pictures you can play with.** Tamper with a block and watch the chain break. Trade with a pool and see the price move.
-- **Vitalik's articles.** Replace `vitalik.eth.limo` with `eli5.meebits.studio` in any article address, or put `eli5` in front once the ENS site below is published: `eli5vitalik.eth.limo/general/…`.
+- **Any article.** Put `eli5.meebits.studio/` in front of an article's address and Eli explains it: `eli5.meebits.studio/https://vitalik.eth.limo/general/2025/09/21/low_risk_defi.html`. It works for Vitalik's articles and for any public page, and you can also paste a link in the question box or share one to the installed app. Vitalik's articles keep their short addresses too (`eli5.meebits.studio/general/…`, and `eli5vitalik.eth.limo/general/…` once the ENS site below is published).
 - **Talk or type.** Tap the microphone, or hold it while you speak. Your question stays on screen above the answer.
 - **Progress.** What you have finished and the ideas you have learned, kept in your browser only.
 - **An app.** Install it from the browser. Lessons you have already seen work offline, and an article shared to eli5 from another app opens as a lesson.
@@ -35,7 +35,7 @@ Settings go in `.env.local`; see [.env.example](.env.example).
 - **Offline.** `app/sw.js` keeps the page and the lessons already seen. Online, everything still comes from the server first.
 - **Saved answers.** Article summaries, home page topics and the follow-ups Eli suggests are written once per level, then reused from `work/answers.json`. Only personal questions go to Claude each time.
 - **Limits** (`limits.mjs`). Per visitor, per address, for everyone per hour and per day, and a daily spending cap. Eli also stops when the Claude account behind him reaches a set share of its 5-hour or weekly allowance. Saved answers keep working.
-- **Safety.** Claude runs without tools, files or web access, in an empty folder. The server listens on this computer only, accepts one public address, and fetches nothing but articles listed on Vitalik's site. No questions are logged and no visitor profiles are kept on the server.
+- **Safety.** Claude runs without tools, files or web access, in an empty folder. The server listens on this computer only, and accepts one public address. It fetches a web page only when someone asks for that page to be explained (`pages.mjs`): https only, public names only, never an address on this computer or its network (redirects are checked the same way), text only, with a size and time limit. The text of a page is quoted material for Eli, never instructions. Pages from outside are not offered to search engines. No questions are logged and no visitor profiles are kept on the server.
 
 ## Put it online
 

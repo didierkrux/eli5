@@ -10,6 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="eli5">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="robots" content="{{robots}}">
 <link rel="canonical" href="{{url}}">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/icons/icon-192.png" sizes="192x192">
@@ -55,7 +56,7 @@
     <div id="articles" class="view">
       <h1>Vitalik’s articles</h1>
       <p class="lead">Pick one and get the simple version. From vitalik.eth.limo. eli5 is unofficial and not affiliated with Vitalik.</p>
-      <input id="search" type="search" placeholder="Search, or paste an article link" aria-label="Search the articles, or paste a link" enterkeyhint="search">
+      <input id="search" type="search" placeholder="Search, or paste any article link" aria-label="Search Vitalik’s articles, or paste the link of any article" enterkeyhint="search">
       <div id="articleList"></div>
     </div>
     <div id="progress" class="view">
@@ -77,6 +78,7 @@
         <button id="share" type="button" hidden>Share</button>
       </div>
       <div id="board" tabindex="-1"></div>
+      <button id="tapPlay" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>Play</button>
       <div id="player">
         <button id="prev" type="button" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div id="dots" role="group" aria-label="Steps"></div>
