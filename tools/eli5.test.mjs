@@ -144,7 +144,7 @@ test('OPEN=0 stops new answers for the public only',()=>serve(async({call,cookie
   assert.equal((await call('POST','/ask',{headers:{cookie:await cookie()},body:{topic:'gas'}})).status,503)
 },{env:{OPEN:'0'}}))
 test('an article address opens with its own title; the level is remembered',()=>serve(async({call,cookie})=>{
-  assert.match((await call('GET',PATH)).text,/<title>Possible futures, part 1, explained simply/)
+  assert.match((await call('GET','/https://vitalik.eth.limo'+PATH)).text,/<title>Possible futures, part 1, explained simply/)
   const c=await cookie(), saved=(await call('POST','/me',{headers:{cookie:c},body:{level:'deep',known:['Gas','<b>x</b>']}})).headers['set-cookie'][0]
   assert.match(saved,/HttpOnly; Secure; SameSite=Lax/)
   assert.deepEqual(JSON.parse((await call('GET','/boot',{headers:{cookie:c+'; '+saved.split(';')[0]}})).text).me,{level:'deep',known:['Gas','bx/b']})
@@ -229,9 +229,11 @@ test('the words of a page are kept, its menus and scripts are not',async()=>{
 })
 test('any article address works: eli5, then the address of the article',()=>serve(async({call,cookie,calls,reads})=>{
   const c=await cookie(), ask=body=>call('POST','/ask',{headers:{cookie:c},body:{level:'new',...body}})
-  // Vitalik's articles keep their old address, and the full one means the same article.
+  // The short address, which eli5vitalik.eth.limo sends, goes to the full one.
   const full='/https://vitalik.eth.limo'+PATH
-  for(const address of [PATH,full,'/https:/vitalik.eth.limo'+PATH]){
+  const short=await call('GET',PATH+'?a=1')
+  assert.deepEqual([short.status,short.headers.location],[302,full+'?a=1'])
+  for(const address of [full,'/https:/vitalik.eth.limo'+PATH]){
     const page=await call('GET',address)
     assert.equal(page.status,200,address);assert.ok(page.text.includes(`<link rel="canonical" href="https://eli5.test${full}">`)&&page.text.includes('Possible futures, part 1, explained simply'),address)
   }

@@ -247,8 +247,10 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
 
       if(req.method==='GET'||req.method==='HEAD'){
         const learn=TOPICS.find(t=>t.id===pathname.match(LEARN_PATH)?.[1])
+        // The short address of an article, as eli5vitalik.eth.limo sends it, goes to its full one.
+        if(ARTICLE_PATH.test(pathname)){res.writeHead(302,{Location:'/'+SITE+pathname+search,'Cache-Control':'no-store'});return res.end()}
         // The page is not fetched here: only when someone asks for the explanation.
-        const ref=ARTICLE_PATH.test(pathname)||PAGE_PATH.test(pathname)?readRef(ARTICLE_PATH.test(pathname)?pathname:pathname+search):null
+        const ref=PAGE_PATH.test(pathname)?readRef(pathname+search):null
         if(Object.hasOwn(PAGES,pathname)||learn||ref){
           const article=ref?.path?(await articles.all().catch(()=>[])).find(a=>a.path===ref.path):null
           const outside=ref?.url?new URL(ref.url).hostname.replace(/^www\./,''):null

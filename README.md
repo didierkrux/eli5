@@ -47,6 +47,8 @@ If other people use it, sign Claude Code in with an [API key](https://platform.c
 
 `ens/site` holds two small files for `eli5vitalik.eth`. Its `_redirects` file sends every address to one page, which forwards to the same address on eli5. It is published **once**: new articles work without touching it.
 
+Article links arrive on the short address (`/general/…`), and the server sends them on to the full one (`/https://vitalik.eth.limo/general/…`).
+
 1. Upload the folder `ens/site` to IPFS and keep it pinned. Pin it with two services if you can.
 2. In the [ENS app](https://app.ens.domains), set the name's content hash to `ipfs://<CID>`.
 
