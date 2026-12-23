@@ -143,7 +143,7 @@ test('OPEN=0 stops new answers for the public only',()=>serve(async({call,cookie
   assert.equal((await call('POST','/ask',{headers:{cookie:await cookie()},body:{topic:'gas'}})).status,503)
 },{env:{OPEN:'0'}}))
 test('an article address opens with its own title; the level is remembered',()=>serve(async({call,cookie})=>{
-  assert.match((await call('GET',PATH)).text,/<title>Possible futures, part 1, explained simply/)
+  assert.match((await call('GET','/https://vitalik.eth.limo'+PATH)).text,/<title>Possible futures, part 1, explained simply/)
   const c=await cookie(), saved=(await call('POST','/me',{headers:{cookie:c},body:{level:'deep',known:['Gas','<b>x</b>']}})).headers['set-cookie'][0]
   assert.match(saved,/HttpOnly; Secure; SameSite=Lax/)
   assert.deepEqual(JSON.parse((await call('GET','/boot',{headers:{cookie:c+'; '+saved.split(';')[0]}})).text).me,{level:'deep',known:['Gas','bx/b']})
@@ -169,11 +169,20 @@ test('the installed app has what it needs: worker, icons, and a way to receive s
 
 test('the ENS page sends every address on, without a list of articles',()=>{
   const page=readFileSync(new URL('../ens/site/index.html',import.meta.url),'utf8'), code=page.match(/<script>([\s\S]*)<\/script>/)[1]
-  const go=pathname=>{let to;new Function('location','document',code)({pathname,replace:u=>{to=u}},{querySelector:()=>({})});return to}
+  const go=(pathname,search='',hash='')=>{let to;new Function('location','document',code)({pathname,search,hash,replace:u=>{to=u}},{querySelector:()=>({})});return to}
   assert.equal(go('/general/2031/01/02/new.html'),'https://eli5.meebits.studio/general/2031/01/02/new.html')
-  assert.equal(go('/x//evil.com'),'https://eli5.meebits.studio/')
+  assert.equal(go('/learn/gas'),'https://eli5.meebits.studio/learn/gas')
+  assert.equal(go('/a','?b=1','#c'),'https://eli5.meebits.studio/a?b=1#c')
+  for(const p of ['/','//evil.com','/x//evil.com','/@evil.com','/.evil.com'])assert.equal(new URL(go(p)).host,'eli5.meebits.studio',p)
   assert.equal(readFileSync(new URL('../ens/site/_redirects',import.meta.url),'utf8').trim(),'/* /index.html 200')
 })
+
+test('a link to a page that does not exist opens eli5, never an error or another site',()=>serve(async({call})=>{
+  const go=async p=>{const r=await call('GET',p,{headers:{accept:'text/html'}});return [r.status,r.headers.location]}
+  assert.deepEqual(await go('/categories/blockchains.html'),[302,'/articles'])
+  for(const p of ['/nothing-here','/index.html','/.env.local','/x//evil.com'])assert.deepEqual(await go(p),[302,'/'],p)
+  assert.equal((await call('GET','/nothing-here')).status,404)
+}))
 
 test('the voice folder from the settings file is used even though it is read late',async()=>{
   const {voiceFolder}=await import('../speech.mjs'),before=process.env.ELI5_VOICE_DIR
@@ -219,9 +228,11 @@ test('the words of a page are kept, its menus and scripts are not',async()=>{
 })
 test('any article address works: eli5, then the address of the article',()=>serve(async({call,cookie,calls,reads})=>{
   const c=await cookie(), ask=body=>call('POST','/ask',{headers:{cookie:c},body:{level:'new',...body}})
-  // Vitalik's articles keep their old address, and the full one means the same article.
+  // The short address, which eli5vitalik.eth.limo sends, goes to the full one.
   const full='/https://vitalik.eth.limo'+PATH
-  for(const address of [PATH,full,'/https:/vitalik.eth.limo'+PATH]){
+  const short=await call('GET',PATH+'?a=1')
+  assert.deepEqual([short.status,short.headers.location],[302,full+'?a=1'])
+  for(const address of [full,'/https:/vitalik.eth.limo'+PATH]){
     const page=await call('GET',address)
     assert.equal(page.status,200,address);assert.ok(page.text.includes(`<link rel="canonical" href="https://eli5.test${full}">`)&&page.text.includes('Possible futures, part 1, explained simply'),address)
   }

@@ -29,6 +29,8 @@ const hostOf=ref=>{try{return new URL(ref.slice(1)).hostname.replace(/^www\./,''
 const sourceName=a=>a?.host?`From ${a.host}`:'Vitalik’s article'
 const SECTIONS={'/':'home','/articles':'articles','/progress':'progress'}
 const TITLE='eli5 · Ethereum, explained like I’m 5'
+// The server puts the article's name in the title of the page it was opened on.
+const cameFor=document.title.match(/^(.+), explained simply$/)?.[1]
 const board=createBoard($('#board'))
 const store={
   get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}},
@@ -87,8 +89,8 @@ function route(){
   const topic=topicOf(path.match(LEARN)?.[1]), reads=hereRef()
   if(!me.level){
     waitingPath=topic||reads?path+location.search:null
-    view('welcome');document.title=TITLE
-    return say(reads?'Hi, I’m Eli! Tell me where you are, and I’ll explain this article.':'Hi, I’m Eli! I explain Ethereum with pictures. First, a quick question.')
+    view('welcome');if(!reads)document.title=TITLE
+    return say(reads?`Hi, I’m Eli! Tell me where you are, and I’ll explain ${cameFor?`“${cameFor}”`:'this article'}.`:'Hi, I’m Eli! I explain Ethereum with pictures. First, a quick question.')
   }
   if(topic){
     if(lesson?.topic===topic.id)return view('lesson')

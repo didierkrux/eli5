@@ -247,8 +247,10 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
 
       if(req.method==='GET'||req.method==='HEAD'){
         const learn=TOPICS.find(t=>t.id===pathname.match(LEARN_PATH)?.[1])
+        // The short address of an article, as eli5vitalik.eth.limo sends it, goes to its full one.
+        if(ARTICLE_PATH.test(pathname)){res.writeHead(302,{Location:'/'+SITE+pathname+search,'Cache-Control':'no-store'});return res.end()}
         // The page is not fetched here: only when someone asks for the explanation.
-        const ref=ARTICLE_PATH.test(pathname)||PAGE_PATH.test(pathname)?readRef(ARTICLE_PATH.test(pathname)?pathname:pathname+search):null
+        const ref=PAGE_PATH.test(pathname)?readRef(pathname+search):null
         if(Object.hasOwn(PAGES,pathname)||learn||ref){
           const article=ref?.path?(await articles.all().catch(()=>[])).find(a=>a.path===ref.path):null
           const outside=ref?.url?new URL(ref.url).hostname.replace(/^www\./,''):null
@@ -287,7 +289,12 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
           return sound?send(200,sound):send(503,{})
         }
         if(EXTRA[pathname])return await sendFile(req,res,EXTRA[pathname])
-        if(!/^\/[\w./-]+$/.test(pathname)||pathname.includes('..')||pathname==='/index.html'||!MIME[extname(pathname)])return send(404,{})
+        if(!/^\/[\w./-]+$/.test(pathname)||pathname.includes('..')||extname(pathname)==='.html'||!MIME[extname(pathname)]){
+          // Someone following a link here, often through eli5vitalik.eth.limo, gets a page instead of an error.
+          if(!/\btext\/html\b/.test(req.headers.accept||''))return send(404,{})
+          res.writeHead(302,{Location:/^\/(general|categories)\//.test(pathname)?'/articles':'/','Cache-Control':'no-store'})
+          return res.end()
+        }
         return await sendFile(req,res,join(APP,pathname))
       }
 
