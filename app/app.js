@@ -1,23 +1,42 @@
-// The page: pick a level, pick a question, then watch and listen.
+// The page: Learn, Articles and Progress, and the lesson that plays when a question is asked.
 import {createBoard} from './scenes.js'
 import {createMic} from './mic.js'
+import {emoji} from './emoji.js'
 import {canPlay,loadClip,playable,setMuted,unlock} from './mouth.js'
 
 const $=s=>document.querySelector(s)
-const make=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids);return n}
-const ARTICLE=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/
+const make=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!=null&&k!==''));return n}
+const icon=(d,attrs='')=>{const t=document.createElement('template');t.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true" ${attrs}><path d="${d}"/></svg>`;return t.content.firstChild}
+const TICK='M5 12.5l4.5 4.5L19 7.5', ARROW='M9 5l7 7-7 7'
+const SOUND={on:'M4 9.5v5h3.5l4.5 4v-13l-4.5 4zM15.5 9a4 4 0 0 1 0 6M18 6.500a7.500 7.500 0 0 1 0 11',off:'M4 9.500v5h3.500l4.500 4v-13l-4.500 4zM16 9.500l5 5M21 9.500l-5 5'}
+const PLAY={play:'M8 5l11 7-11 7z',pause:'M7 5h3.4v14H7zM13.6 5H17v14h-3.4z',replay:'M4.5 12a7.5 7.5 0 1 0 2.6-5.7M4.5 4.5v4.4h4.4'}
+const ARTICLE=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/, LEARN=/^\/learn\/([a-z0-9]{2,20})$/
+const ARTICLE_LINK=/vitalik\.(?:eth\.(?:limo|link)|ca)(\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html)/i
+const SECTIONS={'/':'home','/articles':'articles','/progress':'progress'}
+const TITLE='eli5 · Ethereum, explained like I’m 5'
 const board=createBoard($('#board'))
-const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}}
+const store={
+  get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}},
+  list(k){try{const v=JSON.parse(localStorage.getItem(k));return Array.isArray(v)?v:[]}catch{return []}}
+}
 
 let boot=null, me={level:null,known:[]}, body=null, mic=null
-let lesson=null          // {beats,ended,key,article,concept,next,at,playing}
-let history=[], article=null, thinking=false, request=null, lean=0, waitingPath=null, playToken=0
+let lesson=null          // {beats,ended,key,topic,summary,concept,next,at,playing,asked}
+let history=[], article=null, thinking=false, request=null, lean=0, waitingPath=null, playToken=0, lastSection='/'
+// Progress lives in this browser only: the ideas explained so far, and what has been finished.
+let ideas=store.list('ideas').filter(b=>b&&typeof b.c==='string'), done=new Set(store.list('done')), fresh=null
 
-const say=text=>{$('#bubble').textContent=text}
-const view=name=>{document.body.dataset.view=name}
+const say=text=>{$('#bubble').textContent=text;$('#bubble').scrollTop=0}
 const levelOf=id=>boot.levels.find(l=>l.id===id)
+const topicOf=id=>boot.topics.find(t=>t.id===id)
+function view(name){
+  document.body.dataset.view=name
+  for(const a of document.querySelectorAll('#tabs a'))a.dataset.tab===name?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')
+  if(name!=='lesson')document.body.classList.remove('waiting','hasSteps')
+}
+const push=path=>{if(location.pathname+location.search!==path)window.history.pushState(null,'',path)}
 
-// ---- Remembering the learner. It all lives in a cookie in their own browser.
+// ---- Remembering the learner. The level and the ideas seen live in a cookie in their own browser.
 function remember(){fetch('/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(me)}).catch(()=>{})}
 function setLevel(id){
   me.level=id;lean=0;remember()
@@ -25,42 +44,114 @@ function setLevel(id){
   $('#levelChip').setAttribute('aria-label',`Level: ${levelOf(id).short}. Change it`)
   for(const b of document.querySelectorAll('.levelList button'))b.setAttribute('aria-pressed',b.dataset.level===id)
 }
-function learned(concept){
+function learned(l,concept){
+  const key=l.topic?'t:'+l.topic:l.summary?'a:'+l.summary:null
+  if(key){done.add(key);store.set('done',JSON.stringify([...done].slice(-400)))}
   if(!concept)return
   me.known=[...me.known.filter(k=>k!==concept),concept].slice(-24);remember()
+  const block={c:concept,...(l.topic?{t:l.topic}:l.summary?{a:l.summary}:{q:l.asked})}
+  const i=ideas.findIndex(b=>b.c.toLowerCase()===concept.toLowerCase())
+  if(i<0){ideas.push(block);fresh=concept;note(`You learned: ${concept}`)}
+  else if(key&&ideas[i].q)ideas[i]=block
+  ideas=ideas.slice(-120);store.set('ideas',JSON.stringify(ideas))
 }
 
-// ---- Going places
-function home(push=true){
+// ---- Going places. Every section, topic and article has its own address.
+function go(path,keep=true){if(keep)push(path);route()}
+function leaveLesson(){
   stop();request?.abort();request=null;thinking=false
   history=[];article=null;lesson=null;board.clear();$('#next').replaceChildren()
-  if(push&&location.pathname!=='/')window.history.pushState(null,'','/')
-  document.title='eli5 · Ethereum, explained simply'
-  view('home')
-  say(me.known.length?`Welcome back! Last time we looked at ${me.known.at(-1)}. What’s next?`:'Hi, I’m Eli! Pick something, or ask me anything about Ethereum.')
-}
-function openArticle(path,push=true){
-  if(push&&location.pathname!==path)window.history.pushState(null,'',path)
-  history=[];ask({article:path})
 }
 function route(){
-  if(ARTICLE.test(location.pathname)){
-    if(me.level)return openArticle(location.pathname,false)
-    waitingPath=location.pathname
+  const path=location.pathname
+  if(path==='/share')return shared()
+  const topic=topicOf(path.match(LEARN)?.[1]), reads=ARTICLE.test(path)
+  if(!me.level){
+    waitingPath=topic||reads?path:null
+    view('welcome');document.title=TITLE
+    return say(reads?'Hi, I’m Eli! Tell me where you are, and I’ll explain this article.':'Hi, I’m Eli! I explain Ethereum with pictures. First, a quick question.')
   }
-  if(me.level)return home(false)
-  view('levels')
-  say(waitingPath?'Hi, I’m Eli! Tell me your level, and I’ll explain this article.':'Hi, I’m Eli! I explain Ethereum with pictures. First, a quick question.')
+  if(topic){
+    if(lesson?.topic===topic.id)return view('lesson')
+    history=[];return ask({topic:topic.id})
+  }
+  if(reads){
+    if(lesson&&article?.path===path)return view('lesson')
+    history=[];return ask({article:path})
+  }
+  if(path==='/ask'&&lesson)return view('lesson')
+  const name=SECTIONS[path]
+  if(!name){window.history.replaceState(null,'','/');return route()}
+  leaveLesson();lastSection=path;view(name)
+  if(name==='home'){
+    document.title=TITLE;drawHome()
+    say(ideas.length?`Welcome back! Last time we looked at ${ideas.at(-1).c}. What’s next?`:'Hi, I’m Eli! Pick something, or ask me anything about Ethereum.')
+    if(new URLSearchParams(location.search).has('ask')){window.history.replaceState(null,'','/');$('#question').focus()}
+  }else if(name==='articles'){
+    document.title='Vitalik’s articles, explained simply · eli5';showArticles()
+    say('Pick an article, and I’ll give you the simple version.')
+  }else{
+    document.title='My progress · eli5';drawProgress()
+    say(ideas.length?`You already know ${ideas.length} ${ideas.length===1?'idea':'ideas'}. Nice work!`:'Nothing here yet. Pick a first topic, and it will show up here.')
+  }
+}
+// Something shared to the installed app: an article link opens that article, anything else is a question.
+function shared(){
+  const p=new URLSearchParams(location.search), all=['url','text','title'].map(k=>p.get(k)||'').join(' ').trim()
+  const link=all.match(ARTICLE_LINK)||all.match(/eli5[\w.-]*(\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html)/i)
+  window.history.replaceState(null,'',link?link[1]:'/')
+  if(!link&&all&&!me.level)setLevel('new')
+  route()
+  if(!link&&all)ask({question:(p.get('text')||p.get('title')||all).slice(0,500)})
 }
 function pickLevel(id){
   const first=!me.level, changed=me.level!==id
-  setLevel(id);$('#levelBox').close()
-  if(first){
-    if(waitingPath){const p=waitingPath;waitingPath=null;openArticle(p,false)}else home(false)
-  }else if(changed&&lesson&&document.body.dataset.view==='lesson'&&lesson.again){
+  setLevel(id);if($('#levelBox').open)$('#levelBox').close()
+  if(first){const p=waitingPath;waitingPath=null;if(p)go(p,false);else go('/',false)}
+  else if(changed&&lesson&&document.body.dataset.view==='lesson'&&lesson.again){
     // The same subject again, at the new level.
     history=[];ask(lesson.again)
-  }
+  }else if(changed)note(`Eli now explains for: ${levelOf(id).short}`)
+}
+
+// ---- Learn: the topics, chapter by chapter
+function drawHome(){
+  const next=boot.topics.find(t=>!done.has('t:'+t.id)), up=$('#upNext')
+  up.replaceChildren(emoji(next?next.icon:'🏆'),make('span','',make('small','',!next?'All topics done':topicsDone()?'Up next':'Start here'),make('strong','',next?next.question:'Now try one of Vitalik’s articles')),make('span','go',icon(ARROW)))
+  up.onclick=()=>{unlock();go(next?'/learn/'+next.id:'/articles')}
+  const n=topicsDone(), all=boot.topics.length
+  meter($('#meter'),n,all,`${n} of ${all} topics done`);$('#meterText').textContent=n?`${n} of ${all} topics done`:`${all} topics, a few minutes each.`
+  $('#chapters').replaceChildren(...boot.chapters.flatMap(c=>{
+    const topics=boot.topics.filter(t=>t.chapter===c.id)
+    return [make('h2','',c.name,make('small','',`${topics.filter(t=>done.has('t:'+t.id)).length} of ${topics.length}`)),make('div','topics',...topics.map(t=>{
+      const seen=done.has('t:'+t.id), b=make('button','topic'+(seen?' done':''),emoji(t.icon),t.question,seen?make('span','tick',icon(TICK)):null)
+      b.type='button';if(seen)b.setAttribute('aria-label',t.question+' Done');b.onclick=()=>{unlock();go('/learn/'+t.id)};return b
+    }))]
+  }))
+}
+
+// ---- Progress: how far along, and the ideas learned so far
+const topicsDone=()=>boot.topics.filter(t=>done.has('t:'+t.id)).length
+function meter(node,part,whole,label){
+  node.style.setProperty('--p',whole?Math.round(100*part/whole)+'%':'0%');node.setAttribute('aria-label',label)
+}
+function drawProgress(){
+  const read=[...done].filter(k=>k.startsWith('a:')).length, n=topicsDone(), all=boot.topics.length
+  const row=(name,part,whole)=>{const m=make('div','meter',make('i'));m.setAttribute('role','img');meter(m,part,whole,`${name}: ${part} of ${whole}`);return make('div','stat',make('strong','',name),make('span','',`${part} of ${whole}`),m)}
+  $('#stats').replaceChildren(row('All topics',n,all),...boot.chapters.map(c=>{
+    const topics=boot.topics.filter(t=>t.chapter===c.id);return row(c.name,topics.filter(t=>done.has('t:'+t.id)).length,topics.length)
+  }),make('p','lead fine',read?`${read} of Vitalik’s ${read===1?'article':'articles'} read.`:'No article read yet.'))
+  $('#ideasLead').textContent=ideas.length?'Tap one to see it again.':'Nothing yet. Every idea Eli explains is added here.'
+  $('#ideas').replaceChildren(...ideas.map(b=>{
+    const n=make('button',b.c===fresh?'new':'',b.c);n.type='button'
+    n.onclick=()=>{unlock();if(b.t&&topicOf(b.t))go('/learn/'+b.t);else if(b.a)go(b.a);else ask({question:b.q||`What is ${b.c}?`})};return n
+  }).reverse())
+  fresh=null
+}
+function forget(){
+  if(!confirm('Start over? This forgets your progress and the ideas you have seen. Your level stays.'))return
+  ideas=[];done=new Set();me.known=[];store.set('ideas','[]');store.set('done','[]');remember();drawProgress()
+  say('All clear. A fresh start!')
 }
 
 // ---- Asking
@@ -68,20 +159,28 @@ async function ask(what){
   if(what.question!==undefined){what.question=what.question.trim();if(!what.question)return}
   stop();request?.abort()
   const mine=request=new AbortController()
-  const previous=lesson, scene=board.describe()
-  const asked=what.topic?boot.topics.find(t=>t.id===what.topic).question:what.question||(what.tune==='simpler'?'Explain that more simply.':what.tune==='deeper'?'Go one step deeper.':'Explain this article.')
-  if(what.topic){history=[];article=null}
-  const next=lesson={beats:[],ended:false,key:null,at:0,playing:true,asked,again:what.topic||(what.article&&!what.question)?what:previous?.again}
+  const previous=lesson, scene=board.describe(), summary=what.article&&!what.question
+  const asked=what.topic?topicOf(what.topic).question:what.question||(what.tune==='simpler'?'Explain that more simply.':what.tune==='deeper'?'Go one step deeper.':'Explain this article.')
+  if(what.topic){history=[];article=null;push('/learn/'+what.topic);document.title=`${asked} · eli5`}
+  const next=lesson={beats:[],ended:false,key:null,at:0,playing:true,asked,topic:what.topic||null,summary:null,picture:what.tune?previous?.picture:null,again:what.topic||summary?what:previous?.again}
   thinking=true;view('lesson');$('#next').replaceChildren();drawDots()
-  if(!what.tune){board.clear();setSource(null)}
+  // Questions asked while reading an article stay about that article.
+  if(what.topic||(summary&&article?.path!==what.article))setSource(null,false)
+  if(!what.tune)board.clear()
+  setAsked(summary?'Vitalik’s article':'You asked',summary?(article?.title||'…'):asked)
+  $('#share').hidden=!what.topic&&!article
   document.body.classList.add('waiting')
-  say(what.article&&!what.question?'Let me read that article for you…':'Let me draw that for you…')
+  say(summary?'Let me read that article for you…':'Let me draw that for you…')
   const fail=text=>{
     if(lesson!==next)return
     thinking=false;document.body.classList.remove('waiting');next.ended=true;next.playing=false
-    say(text);lesson=previous?.beats.length?previous:next
-    if(!lesson.beats.length)choices([['Back to the topics',()=>home()]])
-    else{drawDots();choices(lesson.choices||[])}
+    say(text);lesson=previous?.beats.length&&!what.topic&&!summary?previous:next
+    if(!lesson.beats.length)choices([['Try again',()=>ask(what)],['Back',()=>go(lastSection),'soft']])
+    else{
+      // Back to the answer that was on the board, with its picture.
+      if(lesson.picture&&board.draw(lesson.picture))board.revealAll()
+      setAsked(lesson.summary?'Vitalik’s article':'You asked',lesson.summary?article?.title||lesson.asked:lesson.asked);drawDots();choices(lesson.choices||[])
+    }
   }
   try{
     const r=await fetch('/ask',{method:'POST',signal:mine.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({
@@ -93,34 +192,38 @@ async function ask(what){
     }
     const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let rest=''
     for(;;){
-      const {value,done}=await reader.read()
-      if(done)break
+      const {value,done:over}=await reader.read()
+      if(over)break
       rest+=value
       const lines=rest.split('\n');rest=lines.pop()
-      for(const line of lines)if(line&&lesson===next){const e=JSON.parse(line);if(e.type==='error')return fail(e.error);take(next,e)}
+      for(const line of lines)if(line&&lesson===next){const e=JSON.parse(line);if(e.type==='error')return fail(e.error);take(next,e,summary)}
     }
     if(lesson===next&&!next.ended)fail('The connection stopped. Try again.')
-  }catch(e){if(e.name!=='AbortError')fail('Could not connect. Try again.')}
+  }catch(e){if(e.name!=='AbortError')fail(navigator.onLine===false?'You are offline. Lessons you have already seen still work.':'Could not connect. Try again.')}
 }
 function when(until){
   const minutes=Math.ceil((until-Date.now())/60000)
   return minutes<2?'Try again in a minute.':minutes<90?`Try again in about ${minutes} minutes.`:`Try again after ${new Date(until).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}.`
 }
-function setSource(a){
+function setAsked(label,text){$('#asked small').textContent=label;$('#asked span').textContent=text}
+function setSource(a,move=true){
   article=a
-  $('#source').hidden=!a;$('#share').hidden=!a
+  $('#original').hidden=!a
   if(!a)return
-  $('#source span').textContent=a.title;$('#source a').href=a.url
+  $('#original').href=a.url;$('#original').setAttribute('aria-label',`Read the original: ${a.title}`)
   document.title=`${a.title}, explained simply`
-  if(location.pathname!==a.path)window.history.pushState(null,'',a.path)
+  if(move)push(a.path)
 }
-function take(l,e){
+function take(l,e,summary){
   if(e.type==='start'){
-    if(e.article){if(article?.path!==e.article.path)history=[];setSource(e.article)}
-    else if(location.pathname!=='/')window.history.pushState(null,'','/')
+    if(e.article){
+      if(article?.path!==e.article.path)history=[]
+      setSource(e.article);$('#share').hidden=false
+      if(summary){l.summary=e.article.path;setAsked('Vitalik’s article',e.article.title)}
+    }else if(!l.topic){push('/ask');document.title=TITLE}
   }else if(e.type==='scene'){
     document.body.classList.remove('waiting')
-    if(board.draw(e.scene))board.reveal([],[])
+    if(board.draw(e.scene)){board.reveal([],[]);l.picture=e.scene}
     l.scene=true
   }else if(e.type==='beat'){
     document.body.classList.remove('waiting')
@@ -131,7 +234,6 @@ function take(l,e){
   }else if(e.type==='end'){
     l.ended=true;l.key=e.key;l.concept=e.concept;l.next=e.next
     history=[...history,{q:l.asked,a:l.beats.map(b=>b.say).join(' ')}].slice(-6)
-    learned(e.concept)
     l.choices=[...e.next.map(q=>[q,()=>ask({question:q})]),['Simpler, please',()=>tune('simpler'),'soft'],['Go deeper',()=>tune('deeper'),'soft']]
     drawDots();choices(l.choices);l.wake?.()
   }
@@ -144,14 +246,14 @@ function tune(way){
   ask({tune:way})
 }
 function choices(list){
-  $('#next').replaceChildren(...list.map(([text,go,cls])=>{const b=make('button',cls||'',text);b.type='button';b.onclick=()=>{unlock();go()};return b}))
+  $('#next').replaceChildren(...list.map(([text,run,cls])=>{const b=make('button',cls||'',text);b.type='button';b.onclick=()=>{unlock();run()};return b}))
   $('#next').scrollLeft=0
 }
 let noteTimer
-function note(text){
+function note(text,action=null){
   $('#note')?.remove();clearTimeout(noteTimer)
-  const n=make('p','',text);n.id='note';n.setAttribute('role','status');document.body.append(n)
-  noteTimer=setTimeout(()=>n.remove(),3500)
+  const n=make(action?'button':'p','',text);n.id='note';n.setAttribute('role','status');document.body.append(n)
+  if(action){n.type='button';n.onclick=action}else noteTimer=setTimeout(()=>n.remove(),3500)
 }
 
 // ---- Playing the explanation, one step at a time
@@ -187,12 +289,16 @@ async function play(from){
     if(token!==playToken)return
   }
   l.playing=false;l.at=l.beats.length-1;board.revealAll();drawDots()
+  // An idea counts once its explanation has been watched to the end.
+  if(l.ended&&!l.counted){l.counted=true;learned(l,l.concept)}
+  // The pictures to play with have their controls at the top.
+  if(board.scene?.kind==='pool')$('#board').scrollTo({top:0,behavior:'smooth'})
 }
 function speakOut(sound){
-  return new Promise(done=>{
+  return new Promise(finish=>{
     const start=()=>{
       const p=sound();let over=false
-      const end=()=>{if(!over){over=true;done()}}
+      const end=()=>{if(!over){over=true;finish()}}
       return {cue(){const c=p.cue();if(c===null)end();return c},stop(){p.stop();end()}}
     }
     start.duration=sound.duration
@@ -202,55 +308,90 @@ function speakOut(sound){
     quiet=()=>{clearInterval(timer);p.stop()}
   })
 }
+const atEnd=l=>l.ended&&!l.playing&&l.at===l.beats.length-1
 function drawDots(){
-  const l=lesson
+  const l=lesson, n=l?.beats.length||0
   $('#dots').replaceChildren(...(l?.beats||[]).map((b,i)=>{
-    const d=make('button',i===l.at?'on':i<l.at?'past':'');d.type='button';d.setAttribute('aria-label',`Step ${i+1}`)
+    const d=make('button',i===l.at?'on':i<l.at||atEnd(l)?'past':'');d.type='button';d.setAttribute('aria-label',`Step ${i+1} of ${n}`)
     if(i===l.at)d.setAttribute('aria-current','step')
     d.onclick=()=>{unlock();play(i)};return d
   }))
-  const over=l?.ended&&!l.playing&&l.at===l.beats.length-1
-  $('#play').textContent=l?.playing?'Pause':over?'Replay':'Play';$('#play').hidden=!l?.beats.length
+  document.body.classList.toggle('hasSteps',n>0)
+  const state=!n?'play':l.playing?'pause':atEnd(l)?'replay':'play'
+  $('#play').replaceChildren(icon(PLAY[state],`data-i="${state}"`));$('#play').setAttribute('aria-label',state==='pause'?'Pause':state==='replay'?'Play again':'Play')
+  $('#prev').disabled=!n||l.at===0;$('#nextStep').disabled=!n||l.at>=n-1
+}
+function togglePlay(){
+  if(!lesson?.beats.length)return
+  unlock()
+  if(lesson.playing){stop();drawDots()}else play(atEnd(lesson)?0:lesson.at)
+}
+function step(by){
+  if(!lesson?.beats.length)return
+  const to=lesson.at+by
+  if(to>=0&&to<lesson.beats.length){unlock();play(to)}
 }
 
 // ---- Articles
 let list=null
 async function showArticles(){
-  $('#articleBox').showModal();$('#search').value=''
+  $('#search').value=''
   if(!list){
     $('#articleList').replaceChildren(make('p','lead','Loading the list…'))
-    try{const r=await fetch('/articles');if(!r.ok)throw 0;list=(await r.json()).articles}
+    try{const r=await fetch('/list');if(!r.ok)throw 0;list=(await r.json()).articles}
     catch{$('#articleList').replaceChildren(make('p','lead','Vitalik’s site cannot be reached right now. Try again later.'));return}
   }
   drawArticles()
 }
 function drawArticles(){
-  const words=$('#search').value.toLowerCase().split(/\s+/).filter(Boolean)
-  const found=list.filter(a=>words.every(w=>a.title.toLowerCase().includes(w)))
-  $('#articleList').replaceChildren(...found.map(a=>{
-    const b=make('button','',make('strong','',a.title),make('small','',new Date(a.date).toLocaleDateString('en',{month:'short',year:'numeric',timeZone:'UTC'})))
-    b.type='button';b.onclick=()=>{unlock();$('#articleBox').close();openArticle(a.path)};return b
+  const typed=$('#search').value, link=typed.match(/\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html/)
+  if(link&&list.some(a=>a.path===link[0])){$('#search').value='';$('#search').blur();return go(link[0])}
+  const words=typed.toLowerCase().split(/\s+/).filter(Boolean)
+  const found=list.filter(a=>words.every(w=>a.title.toLowerCase().includes(w)||a.date.startsWith(w)))
+  let year=''
+  $('#articleList').replaceChildren(...found.flatMap(a=>{
+    const seen=done.has('a:'+a.path)
+    const b=make('button','',seen?make('span','tick',icon(TICK)):null,make('span','',a.title),make('small','',new Date(a.date).toLocaleDateString('en',{month:'short',day:'numeric',timeZone:'UTC'})))
+    b.type='button';b.onclick=()=>{unlock();go(a.path)}
+    const head=a.date.slice(0,4)!==year?make('h2','',year=a.date.slice(0,4)):null
+    return [head,b].filter(Boolean)
   }))
-  if(!found.length)$('#articleList').append(make('p','lead','No title matches. Try another word.'))
+  if(!found.length)$('#articleList').append(make('p','lead',link?'That link is not on Vitalik’s list of articles.':'No title matches. Try another word.'))
 }
 
 // ---- Sound and microphone
 function drawSound(){
   const on=soundOn(), b=$('#sound')
-  b.firstChild.textContent=on?'🔊':'🔇';b.setAttribute('aria-pressed',on);b.title=on?'Sound is on':'Sound is off'
+  b.replaceChildren(icon(on?SOUND.on:SOUND.off));b.setAttribute('aria-pressed',on);b.title=on?'Sound is on':'Sound is off'
   setMuted(!on)
 }
+// Hold the button while speaking, or tap it once to start and once more to send.
 function wireMic(){
   if(!boot.mic||!navigator.mediaDevices?.getUserMedia)return
   const b=$('#mic');b.hidden=false
+  $('#question').placeholder='Ask, or tap the mic'
+  let id=null, downAt=0, latched=false
   mic=createMic({
-    onState:s=>{if(s==='hearing')say('I’m listening…');if(s==='sending')say('One moment…')},
+    onState:s=>{
+      if(s==='hearing')say(latched?'I’m listening… Tap the microphone again when you’re done.':'I’m listening…')
+      if(s==='sending')say('One moment…')
+      if(s!=='hearing'&&s!=='opening')latched=false
+    },
     onText:text=>ask({question:text}),onProblem:say
   })
-  let id=null
-  const up=(e,discard=false)=>{if(id===e.pointerId){id=null;mic.release(discard)}}
-  b.onpointerdown=e=>{if(e.button)return;e.preventDefault();id=e.pointerId;try{b.setPointerCapture(id)}catch{};unlock();stop();drawDots();mic.press()}
-  b.onpointerup=e=>up(e);b.onpointercancel=e=>up(e,true)
+  b.onpointerdown=e=>{
+    if(e.button)return
+    e.preventDefault()
+    if(latched){latched=false;return mic.release()}
+    id=e.pointerId;downAt=performance.now();try{b.setPointerCapture(id)}catch{};unlock();stop();drawDots();mic.press()
+  }
+  b.onpointerup=e=>{
+    if(id!==e.pointerId)return
+    id=null
+    if(performance.now()-downAt<450){latched=true;if(mic.state==='hearing')say('I’m listening… Tap the microphone again when you’re done.')}
+    else mic.release()
+  }
+  b.onpointercancel=e=>{if(id===e.pointerId){id=null;latched=false;mic.release(true)}}
   b.oncontextmenu=e=>e.preventDefault()
   b.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();unlock();stop();mic.press()}}
   b.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();mic.release()}}
@@ -261,21 +402,28 @@ async function start(){
   if(!r.ok)throw new Error('boot')
   boot=await r.json();me=boot.me
   for(const box of document.querySelectorAll('.levelList'))box.replaceChildren(...boot.levels.map((l,i)=>{
-    const b=make('button','t'+i,make('span','rungs',...[0,1,2,3].map(n=>make('i',n<=i?'on':''))),make('strong','',l.name))
+    const b=make('button','',make('span','rungs',...[0,1,2,3].map(n=>make('i',n<=i?'on':''))),make('strong','',l.name))
     b.type='button';b.dataset.level=l.id;b.onclick=()=>{unlock();pickLevel(l.id)};return b
   }))
-  $('#topics').replaceChildren(...boot.topics.map(t=>{
-    const icon=make('span','',t.icon);icon.setAttribute('aria-hidden','true')
-    const b=make('button','',icon,t.question);b.type='button';b.onclick=()=>{unlock();ask({topic:t.id})};return b
-  }))
   if(me.level)setLevel(me.level)
-  $('#brand').onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();if(me.level)home()}
+  // Ideas remembered by an earlier version of eli5 are kept.
+  if(!ideas.length&&me.known.length){ideas=me.known.map(c=>({c}));store.set('ideas',JSON.stringify(ideas))}
+  $('#version').textContent='Version '+boot.version
+  $('#brand').onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();if(me.level)go('/')}
+  for(const a of document.querySelectorAll('#tabs a'))a.onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();unlock();go(a.getAttribute('href'))}
+  $('#back').onclick=()=>go(lastSection)
   $('#levelChip').onclick=()=>$('#levelBox').showModal()
-  $('#openArticles').onclick=showArticles;$('#search').oninput=()=>list&&drawArticles()
+  $('#search').oninput=()=>list&&drawArticles()
+  $('#forget').onclick=forget
   for(const d of document.querySelectorAll('dialog')){d.querySelector('.close').onclick=()=>d.close();d.onclick=e=>{if(e.target===d)d.close()}}
-  $('#play').onclick=()=>{unlock();if(lesson.playing){stop();drawDots()}else play(lesson.ended&&lesson.at===lesson.beats.length-1?0:lesson.at)}
-  $('#share').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);note('Link copied')}catch{note(location.href)}}
+  $('#play').onclick=togglePlay;$('#prev').onclick=()=>step(-1);$('#nextStep').onclick=()=>step(1)
+  $('#share').onclick=async()=>{
+    const data={title:document.title,url:location.href}
+    try{if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(data.url);note('Link copied')}}
+    catch(e){if(e.name!=='AbortError')note(data.url)}
+  }
   $('#sound').onclick=()=>{store.set('sound',soundOn()?'off':'on');unlock();drawSound()}
+  $('#stage').onclick=()=>document.body.classList.toggle('bigEli')
   $('#ask').onsubmit=e=>{
     e.preventDefault();unlock()
     const q=$('#question').value
@@ -283,11 +431,18 @@ async function start(){
     if(!me.level)setLevel('new')
     $('#question').value='';$('#question').blur();ask({question:q})
   }
+  // Space plays and pauses, the arrows step, as in any video.
+  addEventListener('keydown',e=>{
+    if(document.body.dataset.view!=='lesson'||e.metaKey||e.ctrlKey||e.altKey||document.querySelector('dialog[open]'))return
+    if(e.target.closest?.('input,button,a,textarea,select'))return
+    if(e.key===' '){e.preventDefault();togglePlay()}else if(e.key==='ArrowLeft')step(-1);else if(e.key==='ArrowRight')step(1)
+  })
   if(!boot.voice)$('#sound').hidden=true
   drawSound();wireMic()
-  addEventListener('popstate',()=>{if(me.level)route()})
+  addEventListener('popstate',route)
   addEventListener('pointerdown',()=>{if(!canPlay())unlock()},{passive:true})
   route()
+  installing()
   try{
     const {stage}=await import('./stage.js')
     const calm=matchMedia('(prefers-reduced-motion: reduce)')
@@ -306,4 +461,21 @@ async function start(){
     if(!lesson)b.begin('wave')
   }catch(e){console.warn('No 3D here:',e.message);document.body.classList.add('noEli')}
 }
-start().catch(()=>{view('home');say('eli5 could not start. Reload the page to try again.')})
+
+// ---- The installed app: works offline with what was already seen, and says when there is a new version.
+function installing(){
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
+  let offer=null
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault();offer=e;$('#install').hidden=false})
+  addEventListener('appinstalled',()=>{$('#install').hidden=true})
+  $('#install').onclick=()=>{offer?.prompt();offer=null;$('#install').hidden=true}
+  let told=false
+  document.addEventListener('visibilitychange',async()=>{
+    if(document.hidden||told)return
+    try{
+      const {version}=await (await fetch('/version',{cache:'no-store'})).json()
+      if(version&&version!==boot.version){told=true;note('A new version of eli5 is ready. Tap to update.',()=>location.reload())}
+    }catch{}
+  })
+}
+start().catch(()=>{view('home');say(navigator.onLine===false?'You are offline, and eli5 has not been opened on this device before.':'eli5 could not start. Reload the page to try again.')})

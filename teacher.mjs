@@ -8,23 +8,29 @@ export const LEVELS=[
 export const levelById=id=>LEVELS.find(l=>l.id===id)||LEVELS[0]
 
 // First questions offered on the home page. Their answers are kept and reused, so they cost nothing to repeat.
+export const CHAPTERS=[
+  {id:'basics',name:'The basics'},
+  {id:'using',name:'Using it'},
+  {id:'running',name:'How it runs'},
+  {id:'further',name:'Going further'}
+]
 export const TOPICS=[
-  ['ethereum','🌍','What is Ethereum?'],
-  ['blockchain','🧱','What is a blockchain?'],
-  ['eth','💎','What is ETH used for?'],
-  ['wallet','🔑','What does a wallet hold?'],
-  ['contracts','🥤','What is a smart contract?'],
-  ['gas','⛽','Why do I pay gas fees?'],
-  ['staking','🗳️','How does staking work?'],
-  ['validators','🕰️','Who runs Ethereum?'],
-  ['layer2','🛣️','What is a layer 2?'],
-  ['defi','🏦','What is DeFi?'],
-  ['swap','⚖️','How does Uniswap set a price?'],
-  ['stablecoins','⚓','How do stablecoins stay stable?'],
-  ['zk','🕵️','What is a zero-knowledge proof?'],
-  ['ens','📛','What is an ENS name?'],
-  ['dao','🙋','What is a DAO?']
-].map(([id,icon,question])=>({id,icon,question}))
+  ['ethereum','🌍','What is Ethereum?','basics'],
+  ['blockchain','🧱','What is a blockchain?','basics'],
+  ['eth','💎','What is ETH used for?','basics'],
+  ['wallet','🔑','What does a wallet hold?','basics'],
+  ['contracts','🥤','What is a smart contract?','using'],
+  ['gas','⛽','Why do I pay gas fees?','using'],
+  ['ens','📛','What is an ENS name?','using'],
+  ['stablecoins','⚓','How do stablecoins stay stable?','using'],
+  ['validators','🕰️','Who runs Ethereum?','running'],
+  ['staking','🗳️','How does staking work?','running'],
+  ['layer2','🛣️','What is a layer 2?','running'],
+  ['defi','🏦','What is DeFi?','further'],
+  ['swap','⚖️','How does Uniswap set a price?','further'],
+  ['zk','🕵️','What is a zero-knowledge proof?','further'],
+  ['dao','🙋','What is a DAO?','further']
+].map(([id,icon,question,chapter])=>({id,icon,question,chapter}))
 
 export const SCENES=['chain','map','pairs','stack','compare','pool','chart','keep']
 

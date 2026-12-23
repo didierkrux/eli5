@@ -1,10 +1,11 @@
 // The picture board. Draws one scene, then reveals its pieces as Eli talks about them.
+import {emoji} from './emoji.js'
 const el=(tag,cls='',...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!=null&&k!==''));return n}
 const SVG='http://www.w3.org/2000/svg'
 const svg=(tag,attrs={},...kids)=>{const n=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);n.append(...kids);return n}
 const tone=i=>`t${i%5}`
 const number=n=>Math.abs(n)>=1e15?String(n):n.toLocaleString('en-US',{maximumFractionDigits:Math.abs(n)<10?2:Math.abs(n)<1000?1:0})
-const picture=(icon,cls='icon')=>{const n=el('span',cls,icon);n.setAttribute('aria-hidden','true');return n}
+const picture=(icon,cls='icon')=>emoji(icon,cls)
 
 // A toy fingerprint: four characters that change completely when anything in the block changes.
 export function fingerprint(text){
@@ -63,19 +64,19 @@ function chain(scene,box){
 function pairs(scene,box){
   const wrap=el('div','pairs',el('div','pairHead',el('span','','In everyday life'),el('span'),el('span','','On Ethereum')))
   scene.items.forEach((x,i)=>{
-    const row=el('div','pair',el('div','card '+tone(4),picture(x.icon),el('strong','',x.label)),el('i','same','='),el('div','card '+tone(i%4),picture(x.icon2),el('strong','',x.label2)))
+    const row=el('div','pair',el('div','card tint '+tone(4),picture(x.icon),el('strong','',x.label)),el('i','same','='),el('div','card tint '+tone(i%4),picture(x.icon2),el('strong','',x.label2)))
     row.dataset.id=x.id;wrap.append(row)
   })
   box.append(wrap)
 }
 function stack(scene,box){
   const wrap=el('div','stack')
-  scene.items.forEach((x,i)=>{const n=el('div','layer '+tone(i),picture(x.icon),el('div','',el('strong','',x.label),x.note?el('span','',x.note):null));n.dataset.id=x.id;wrap.append(n)})
+  scene.items.forEach((x,i)=>{const n=el('div','layer tint '+tone(i),picture(x.icon),el('div','',el('strong','',x.label),x.note?el('span','',x.note):null));n.dataset.id=x.id;wrap.append(n)})
   box.append(wrap)
 }
 function compare(scene,box){
   const wrap=el('div','compare')
-  scene.items.forEach((x,i)=>{const n=el('div','col '+tone(i),el('div','colHead',picture(x.icon),el('strong','',x.label)),el('ul','',...x.points.map(p=>el('li','',p))));n.dataset.id=x.id;wrap.append(n)})
+  scene.items.forEach((x,i)=>{const n=el('div','col tint '+tone(i),el('div','colHead',picture(x.icon),el('strong','',x.label)),el('ul','',...x.points.map(p=>el('li','',p))));n.dataset.id=x.id;wrap.append(n)})
   box.append(wrap)
 }
 
@@ -144,7 +145,7 @@ function map(scene,box){
       H=n*112-20;spots=scene.items.map((_,i)=>[74,36+i*112])
     }else if(scene.layout==='row'){
       const per=n<=4?n:Math.ceil(n/2), rows=Math.ceil(n/per)
-      {H=rows>1?400:270;spots=scene.items.map((_,i)=>{const r=Math.floor(i/per),c=i%per,count=Math.min(per,n-r*per);const k=r%2?count-1-c:c;return [W*(k+.5)/(r%2&&count<per?per:count)+(r%2&&count<per?W*(per-count)/per:0),H*(r+.5)/rows]})}
+      {H=rows>1?400:Math.max(170,Math.min(270,(box.closest('#board')?.clientHeight||999)-76));spots=scene.items.map((_,i)=>{const r=Math.floor(i/per),c=i%per,count=Math.min(per,n-r*per);const k=r%2?count-1-c:c;return [W*(k+.5)/(r%2&&count<per?per:count)+(r%2&&count<per?W*(per-count)/per:0),H*(r+.5)/rows]})}
     }else if(scene.layout==='hub'){
       // The hub in the middle, the others in two columns, so that nothing sits on top of the text below an icon.
       const right=Math.ceil((n-1)/2), left=n-1-right

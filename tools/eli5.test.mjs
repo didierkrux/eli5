@@ -146,6 +146,25 @@ test('an article address opens with its own title; the level is remembered',()=>
   assert.match(saved,/HttpOnly; Secure; SameSite=Lax/)
   assert.deepEqual(JSON.parse((await call('GET','/boot',{headers:{cookie:c+'; '+saved.split(';')[0]}})).text).me,{level:'deep',known:['Gas','bx/b']})
 }))
+test('every section and topic has its own address, and unknown ones do not',()=>serve(async({call})=>{
+  assert.match((await call('GET','/learn/gas')).text,/<title>Why do I pay gas fees\? Explained simply · eli5<\/title>/)
+  for(const p of ['/articles','/progress','/ask','/share?text=hello'])assert.equal((await call('GET',p)).status,200,p)
+  for(const p of ['/learn/nothing','/learn/','/learn/gas/x'])assert.equal((await call('GET',p)).status,404,p)
+  assert.deepEqual(JSON.parse((await call('GET','/list')).text).articles,LIST)
+}))
+
+test('emoji come as pictures from eli5 itself, and only real ones',()=>serve(async({call})=>{
+  const brick=await call('GET','/emoji/1f9f1.svg')
+  assert.equal(brick.status,200);assert.match(brick.headers['content-type'],/svg/);assert.match(brick.text,/^<svg xmlns="http:\/\/www.w3.org\/2000\/svg" viewBox="0 0 32 32"><.*<\/svg>$/)
+  for(const p of ['/emoji/zzzz.svg','/emoji/constructor.svg','/emoji/1f9f1.png','/emoji/00.svg'])assert.equal((await call('GET',p)).status,404,p)
+}))
+
+test('the installed app has what it needs: worker, icons, and a way to receive shared links',()=>serve(async({call})=>{
+  const m=JSON.parse((await call('GET','/manifest.webmanifest')).text)
+  assert.deepEqual(m.share_target,{action:'/share',method:'GET',params:{title:'title',text:'text',url:'url'}})
+  for(const f of ['/sw.js','/fonts/nunito.woff2','/icons/logo.svg',...m.icons.map(i=>i.src),...m.screenshots.map(i=>i.src),...m.shortcuts.map(i=>i.url)])assert.equal((await call('GET',f)).status,200,f)
+}))
+
 test('the ENS page sends every address on, without a list of articles',()=>{
   const page=readFileSync(new URL('../ens/site/index.html',import.meta.url),'utf8'), code=page.match(/<script>([\s\S]*)<\/script>/)[1]
   const go=pathname=>{let to;new Function('location','document',code)({pathname,replace:u=>{to=u}},{querySelector:()=>({})});return to}

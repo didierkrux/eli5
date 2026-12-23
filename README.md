@@ -4,10 +4,13 @@ Ethereum, explained simply. Eli, a talking 3D character, answers any question ab
 
 **Try it: https://eli5.meebits.studio**
 
-- **Your level.** Pick one of four, from "I'm brand new" to "I know my way around". It is remembered in your browser, along with the ideas you have already seen. "Simpler, please" and "Go deeper" adjust it.
+- **Your level.** Pick one of four, from "I'm brand new" to "I know my way around". "Simpler, please" and "Go deeper" adjust it.
+- **Learn.** Fifteen topics in four chapters, each with its own address (`/learn/gas`), so a lesson can be shared and bookmarked.
 - **Pictures you can play with.** Tamper with a block and watch the chain break. Trade with a pool and see the price move.
 - **Vitalik's articles.** Replace `vitalik.eth.limo` with `eli5.meebits.studio` in any article address, or put `eli5` in front once the ENS site below is published: `eli5vitalik.eth.limo/general/…`.
-- **Talk or type.** Hold the microphone button to ask out loud.
+- **Talk or type.** Tap the microphone, or hold it while you speak. Your question stays on screen above the answer.
+- **Progress.** What you have finished and the ideas you have learned, kept in your browser only.
+- **An app.** Install it from the browser. Lessons you have already seen work offline, and an article shared to eli5 from another app opens as a lesson.
 
 eli5 is unofficial and not affiliated with Vitalik Buterin. Eli is an AI and can be wrong. Nothing here is financial advice.
 
@@ -28,6 +31,8 @@ Settings go in `.env.local`; see [.env.example](.env.example).
 ## How it works
 
 - `server.mjs` serves the page and the answers. `teacher.mjs` holds Eli's instructions and checks every picture he sends. `app/scenes.js` draws them.
+- **Look.** One typeface (Nunito) and one set of pictures (Fluent Emoji), both served by eli5 itself, so it looks the same on every device. The logo is `app/icons/logo.svg`; colours and shapes are the tokens at the top of `app/style.css`.
+- **Offline.** `app/sw.js` keeps the page and the lessons already seen. Online, everything still comes from the server first.
 - **Saved answers.** Article summaries, home page topics and the follow-ups Eli suggests are written once per level, then reused from `work/answers.json`. Only personal questions go to Claude each time.
 - **Limits** (`limits.mjs`). Per visitor, per address, for everyone per hour and per day, and a daily spending cap. Eli also stops when the Claude account behind him reaches a set share of its 5-hour or weekly allowance. Saved answers keep working.
 - **Safety.** Claude runs without tools, files or web access, in an empty folder. The server listens on this computer only, accepts one public address, and fetches nothing but articles listed on Vitalik's site. No questions are logged and no visitor profiles are kept on the server.

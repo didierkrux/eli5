@@ -13,17 +13,25 @@ import {askClaude} from './brain.mjs'
 import {Limits} from './limits.mjs'
 import {canListen,MAX_CLIP,transcribe} from './listen.mjs'
 import {closeVoice,hasVoice,speak,warmVoice} from './speech.mjs'
-import {LEVELS,TOPICS,TUNES,ReplyReader,buildMessage,clean,instructions,levelById} from './teacher.mjs'
+import {CHAPTERS,LEVELS,TOPICS,TUNES,ReplyReader,buildMessage,clean,instructions,levelById} from './teacher.mjs'
 
 const ROOT=fileURLToPath(new URL('.',import.meta.url))
 const APP=join(ROOT,'app')
 const compress=promisify(gzip)
 const VERSION=JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8')).version
-const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.glb':'model/gltf-binary','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'}
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.glb':'model/gltf-binary','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json','.woff2':'font/woff2'}
 const PACKED=new Set(['.html','.js','.css','.json','.svg','.webmanifest'])
 const EXTRA={'/body/6220.glb':join(ROOT,'assets/6220.glb'),'/poses/6220.json':join(APP,'poses-male-high.json')}
 const ARTICLE_PATH=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/
 const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+const LEARN_PATH=/^\/learn\/([a-z0-9]{2,20})$/
+const PAGES={'/':null,'/articles':'Vitalik’s articles, explained simply','/progress':'My progress','/share':null,'/ask':null}
+// Pictures for every emoji, the same on every device (Fluent Emoji, see NOTICE).
+let emoji=null
+const emojiSvg=hex=>{
+  try{emoji??=JSON.parse(readFileSync(join(ROOT,'assets/emoji.json'),'utf8'))}catch{emoji={}}
+  return Object.hasOwn(emoji,hex)?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${emoji[hex]}</svg>`:null
+}
 const LOOPBACK=/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/
 const YEAR=365*24*3600
 
@@ -214,12 +222,21 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
       const address=remote?String(req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']||'').split(',')[0].trim()||'unknown':'local'
 
       if(req.method==='GET'||req.method==='HEAD'){
-        if(pathname==='/'||ARTICLE_PATH.test(pathname)){
-          const article=pathname==='/'?null:(await articles.all().catch(()=>[])).find(a=>a.path===pathname)
+        const learn=TOPICS.find(t=>t.id===pathname.match(LEARN_PATH)?.[1])
+        if(Object.hasOwn(PAGES,pathname)||learn||ARTICLE_PATH.test(pathname)){
+          const article=ARTICLE_PATH.test(pathname)?(await articles.all().catch(()=>[])).find(a=>a.path===pathname):null
+          const own=article||learn||PAGES[pathname]
           if(remote)res.setHeader('Strict-Transport-Security','max-age=31536000')
-          return await sendFile(req,res,join(APP,'index.html'),{id:article?pathname:'',origin:origin||here,url:(origin||here)+(article?pathname:'/'),
-            title:article?`${article.title}, explained simply`:'eli5 · Ethereum, explained simply',
-            about:article?`Eli explains Vitalik’s article “${article.title}” with pictures and everyday comparisons, at your level.`:'Ask Eli anything about Ethereum, or pick one of Vitalik’s articles. He explains it with pictures, at your level.'})
+          return await sendFile(req,res,join(APP,'index.html'),{id:own?pathname:'',origin:origin||here,url:(origin||here)+(own?pathname:'/'),
+            title:article?`${article.title}, explained simply`:learn?`${learn.question} Explained simply · eli5`:PAGES[pathname]?`${PAGES[pathname]} · eli5`:'eli5 · Ethereum, explained like I’m 5',
+            about:article?`Eli explains Vitalik’s article “${article.title}” with pictures and everyday comparisons, at your level.`:learn?`${learn.question} Eli explains it with a picture and an everyday comparison, at your level.`:'Explain like I’m 5: ask Eli anything about Ethereum, or pick one of Vitalik’s articles. He explains it with pictures, at your level.'})
+        }
+        const picture=pathname.match(/^\/emoji\/([0-9a-f]{2,6}(?:-[0-9a-f]{2,6}){0,7})\.svg$/)
+        if(picture){
+          const svg=emojiSvg(picture[1])
+          if(!svg)return send(404,{})
+          res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=31536000, immutable'})
+          return res.end(svg)
         }
         if(pathname==='/boot'){
           const set=[]
@@ -227,9 +244,9 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
           const me=meOf(req)
           if(me.level)set.push(cookie('eli5_me',Buffer.from(JSON.stringify(me)).toString('base64url'),remote))
           if(set.length)res.setHeader('Set-Cookie',set)
-          return send(200,{version:VERSION,me,levels:LEVELS.map(({id,name,short})=>({id,name,short})),topics:TOPICS,mic:canListen(),voice:hasVoice(),open:open||!remote})
+          return send(200,{version:VERSION,me,levels:LEVELS.map(({id,name,short})=>({id,name,short})),topics:TOPICS,chapters:CHAPTERS,mic:canListen(),voice:hasVoice(),open:open||!remote})
         }
-        if(pathname==='/articles')return send(200,{articles:(await articles.all()).map(({path,title,date})=>({path,title,date}))})
+        if(pathname==='/list')return send(200,{articles:(await articles.all()).map(({path,title,date})=>({path,title,date}))})
         if(pathname==='/version')return send(200,{version:VERSION})
         // For the owner and the updater, on this computer only.
         if(pathname==='/status'&&!remote)return send(200,{version:VERSION,idleSeconds:Math.round((Date.now()-lastAsk)/1000),answersKept:answers.map.size,...limits.status()})

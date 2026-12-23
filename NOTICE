@@ -20,6 +20,17 @@ This repository bundles the following open-source libraries and assets under the
    - Copyright: Copyright (c) 2026 MeebCo
    - License text: app/motions/LICENSE
 
+4. Fluent Emoji (flat)
+   - Location: assets/emoji.json (the pictures, without skin tone variants)
+   - License: MIT License
+   - Copyright: Copyright (c) Microsoft Corporation
+   - Source: https://github.com/microsoft/fluentui-emoji, by way of https://github.com/iconify/icon-sets
+
+5. Nunito
+   - Location: app/fonts/
+   - License: SIL Open Font License 1.1 (https://openfontlicense.org)
+   - Copyright: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+
 Artwork & Trademarks (Not Covered by MIT)
 -----------------------------------------
 - assets/6220.glb is Meebit #6220 modified: it wears the suit and glasses of Meebit #19522.

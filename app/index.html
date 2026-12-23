@@ -6,8 +6,13 @@
 <title>{{title}}</title>
 <meta name="description" content="{{about}}">
 <meta name="theme-color" content="#FFDB6E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="eli5">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="canonical" href="{{url}}">
-<link rel="icon" href="/icons/icon-192.png">
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon-192.png" sizes="192x192">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <meta property="og:type" content="website">
@@ -16,63 +21,93 @@
 <meta property="og:description" content="{{about}}">
 <meta property="og:url" content="{{url}}">
 <meta property="og:image" content="{{origin}}/icons/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/fonts/nunito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/app.js"></script>
 </head>
 <body data-view="loading">
 <header>
-  <a id="brand" href="/" aria-label="eli5, home">eli<b>5</b></a>
+  <button id="back" type="button" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <a id="brand" href="/" aria-label="eli5, home"><img src="/icons/logo.svg" alt="" width="73" height="40"></a>
   <button id="levelChip" type="button" hidden aria-haspopup="dialog"></button>
-  <button id="sound" type="button" aria-pressed="true">🔊<span class="hide">Sound</span></button>
+  <button id="sound" type="button" aria-pressed="true" aria-label="Sound"></button>
 </header>
 <main>
   <section id="paper">
-    <div id="levels" class="view">
-      <h1>How much do you know about Ethereum?</h1>
-      <p class="lead">Eli explains everything at your level. You can change it at any time.</p>
+    <div class="splash" aria-hidden="true"><img src="/icons/favicon.svg" alt="" width="72" height="72"></div>
+    <div id="welcome" class="view">
+      <p class="kicker">Explain like I’m 5</p>
+      <h1>Ethereum, explained so simply that it sticks.</h1>
+      <p class="lead">Eli draws a picture and talks you through it. Where should he start?</p>
       <div class="levelList"></div>
+      <p class="lead fine">You can change this at any time.</p>
     </div>
     <div id="home" class="view">
-      <h1>What should we look at?</h1>
-      <button id="openArticles" type="button" class="feature" aria-haspopup="dialog"><span aria-hidden="true">📜</span><span><strong>Vitalik’s articles</strong><small>Pick one, get the simple version</small></span></button>
-      <div id="topics"></div>
+      <h1>Learn Ethereum, one question at a time</h1>
+      <div class="meter" id="meter" role="img"><i></i></div>
+      <p class="lead fine" id="meterText"></p>
+      <button id="upNext" type="button" class="feature"></button>
+      <div id="chapters"></div>
+    </div>
+    <div id="articles" class="view">
+      <h1>Vitalik’s articles</h1>
+      <p class="lead">Pick one and get the simple version. From vitalik.eth.limo. eli5 is unofficial and not affiliated with Vitalik.</p>
+      <input id="search" type="search" placeholder="Search, or paste an article link" aria-label="Search the articles, or paste a link" enterkeyhint="search">
+      <div id="articleList"></div>
+    </div>
+    <div id="progress" class="view">
+      <h1>My progress</h1>
+      <div id="stats"></div>
+      <h2>Ideas you know</h2>
+      <p class="lead" id="ideasLead"></p>
+      <div id="ideas"></div>
+      <h2>How Eli explains</h2>
+      <div class="levelList"></div>
+      <h2>About</h2>
+      <p class="lead">eli5 means “explain like I’m 5”. Eli is an AI and can be wrong. Nothing here is financial advice. Your level and your progress are kept in this browser only.</p>
+      <p class="links"><button id="install" type="button" hidden>Install the app</button><button id="forget" type="button">Start over</button><a href="https://meebits.studio" target="_blank" rel="noopener">Meebits Studio</a><a href="https://github.com/didierkrux/eli5" target="_blank" rel="noopener">Code</a><span id="version"></span></p>
     </div>
     <div id="lesson" class="view">
-      <p id="source" hidden><span></span> <a target="_blank" rel="noopener">Read the original</a></p>
+      <div id="lessonBar">
+        <p id="asked"><small></small><span></span></p>
+        <a id="original" target="_blank" rel="noopener" hidden>Original</a>
+        <button id="share" type="button" hidden>Share</button>
+      </div>
       <div id="board" tabindex="-1"></div>
       <div id="player">
-        <button id="play" type="button">Pause</button>
+        <button id="prev" type="button" aria-label="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div id="dots" role="group" aria-label="Steps"></div>
-        <button id="share" type="button" hidden>Copy link</button>
+        <button id="nextStep" type="button" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button id="play" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path/></svg></button>
       </div>
     </div>
   </section>
   <aside id="eli">
     <p id="bubble" aria-live="polite">Hi, I’m Eli!</p>
-    <canvas id="stage" aria-label="Eli, your teacher"></canvas>
+    <canvas id="stage" aria-label="Eli, your teacher. Tap to make him bigger or smaller."></canvas>
   </aside>
 </main>
 <footer>
   <div id="next"></div>
   <form id="ask" autocomplete="off">
+    <button id="mic" type="button" hidden aria-label="Talk to Eli: tap, or hold while you speak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3zM6 11.500a6 6 0 0 0 12 0M12 17.500v3"/></svg></button>
     <input id="question" name="question" type="text" maxlength="500" placeholder="Ask about Ethereum" aria-label="Your question" enterkeyhint="send">
-    <button id="mic" type="button" hidden aria-label="Hold to talk"><span aria-hidden="true">🎙️</span></button>
-    <button id="send" type="submit" aria-label="Ask">Ask</button>
+    <button id="send" type="submit" aria-label="Ask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
   </form>
   <p id="small">Eli is an AI and can be wrong. Not financial advice.</p>
 </footer>
+<nav id="tabs" aria-label="Sections">
+  <a href="/" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.500 2-1.500 5-2 8.500-1.500V5C17 4.500 14 5 12 6.500zM12 6.500v13"/></svg>Learn</a>
+  <a href="/articles" data-tab="articles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 3.500H14l4 4v11.500a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 6 19V5a1.500 1.500 0 0 1 1.500-1.500zM14 3.500v4h4M9.500 12.500h5M9.500 16h5"/></svg>Articles</a>
+  <a href="/progress" data-tab="progress"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-5M12 20V10M19 20V4"/></svg>Progress</a>
+</nav>
 <dialog id="levelBox" aria-labelledby="levelTitle">
+  <button type="button" class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <h2 id="levelTitle">How should Eli explain things?</h2>
   <div class="levelList"></div>
-  <button type="button" class="close">Close</button>
-</dialog>
-<dialog id="articleBox" aria-labelledby="articleTitle">
-  <h2 id="articleTitle">Vitalik’s articles</h2>
-  <p class="lead">From vitalik.eth.limo. eli5 is unofficial and not affiliated with Vitalik.</p>
-  <input id="search" type="search" placeholder="Search by title" aria-label="Search the articles">
-  <div id="articleList"></div>
-  <button type="button" class="close">Close</button>
 </dialog>
 <noscript>eli5 needs JavaScript to draw and talk.</noscript>
 </body>
