@@ -24,7 +24,7 @@ const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'t
 const PACKED=new Set(['.html','.js','.css','.json','.svg','.webmanifest'])
 const EXTRA={'/body/6220.glb':join(ROOT,'assets/6220.glb'),'/poses/6220.json':join(APP,'poses-male-high.json')}
 const ARTICLE_PATH=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/
-const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 // An article anywhere: eli5's own address followed by the article's address. Proxies may turn // into /.
 const PAGE_PATH=/^\/https?:\/{1,2}[^/]/i
 const VITALIK=new Set(['vitalik.eth.limo','vitalik.eth.link','vitalik.ca','www.vitalik.ca'])

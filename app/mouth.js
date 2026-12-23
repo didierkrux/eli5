@@ -1,5 +1,4 @@
 import * as T from './vendor/three/build/three.module.min.js'
-import {stretch} from './stretch.js'
 
 const opennessMap={X:0,A:.08,B:.35,G:.42,C:.65,E:.72,F:.62,H:.58,D:1}
 export function cueOpenness(cue){return opennessMap[cue]??0}
@@ -111,127 +110,61 @@ export async function createMouth(model,profileArg,posesPath){
   }
 }
 
-let audio=null, gain=null, muted=false, rate=1
-// How fast Eli talks. A line that is already playing keeps its speed; the next one uses the new one.
-export function setRate(r){rate=Math.min(2,Math.max(.5,Number(r)||1))}
-export const isMuted=()=>muted
-export function setMuted(on){muted=on;if(gain)gain.gain.value=on?0:1}
-
-// iPhone and Safari: opening the microphone can leave the sound output interrupted, or running but silent.
+// Eli's voice plays through one ordinary audio player, not the Web Audio engine.
+// On iPhone, a player that has been started once by a tap may be started again by the page at any time,
+// also after the microphone was used; a Web Audio output may not, which left Eli silent until the next tap.
+let player=null, unlocked=false, muted=false, rate=1, micOpen=false
 const session=typeof navigator!=='undefined'?navigator.audioSession:null
-let outputStale=false, micOpen=false
+const pauseFor=ms=>new Promise(r=>setTimeout(r,ms))
+// A moment of silence, to start the player with.
+const SILENCE='data:audio/wav;base64,UklGRkQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YSAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+
+export const isMuted=()=>muted
+export function setMuted(on){muted=on;if(player)player.muted=on}
+// How fast Eli talks. The player keeps the voice at the same pitch.
+export function setRate(r){rate=Math.min(2,Math.max(.5,Number(r)||1));if(player&&!player.paused)player.playbackRate=rate}
+
 // eli5 is a plain player (full loudspeaker quality at the media volume, audible with the silent switch on),
 // except for the few seconds in which it listens. Nothing is spoken while the microphone is open.
-export function microphoneOpening(){
-  micOpen=true
-  if(session&&session.type!=='play-and-record')try{session.type='play-and-record'}catch{}
-}
-// The microphone has just been let go. On iPhone the old sound output is often left interrupted or silent by the recording,
-// so a new one takes its place. This usually runs inside the tap that ended the recording, which is when a new output may start;
-// otherwise the old one is kept, woken before the next line, and if all else fails the lesson waits for one tap on Play.
-export function microphoneClosed(){
-  micOpen=false
-  if(!session)return
-  try{session.type='playback'}catch{}
-  if(!audio)return
-  if(navigator.userActivation&&!navigator.userActivation.isActive){outputStale=true;return}
-  try{
-    const old=audio, next=createOutput()
-    next.context.resume().catch(()=>{})
-    audio=next.context;gain=next.gain;outputStale=false
-    // A clip may still be decoding on the old one.
-    setTimeout(()=>old.close().catch(()=>{}),5000)
-  }catch{outputStale=true}
-}
-const pauseFor=ms=>new Promise(r=>setTimeout(r,ms))
-// Eli waits for the answer to the microphone question: iPhones silence a page while they ask it.
-async function microphoneSettled(){
-  for(let i=0;i<600&&document.body.dataset.mic==='opening';i++)await pauseFor(100)
-}
-
-function createOutput(){
-  const context=new AudioContext(), gain=context.createGain()
-  gain.gain.value=muted?0:1
-  gain.connect(context.destination)
-  return {context,gain}
-}
-// Safari may leave resume() unanswered, so never wait on it for long.
-async function wake(context){
-  if(context.state!=='running')await Promise.race([context.resume().catch(()=>{}),pauseFor(700)])
-}
-async function isAlive(context){
-  await wake(context)
-  if(context.state!=='running')return false
-  const before=context.currentTime
-  await pauseFor(150)
-  return context.currentTime>before
-}
-// Called before each line, when nothing is playing: makes sure the output really runs, and replaces it if it does not.
-async function refreshOutput(){
-  if(!session||!audio)return
-  await microphoneSettled()
-  if(session.type!=='playback'&&!micOpen)try{session.type='playback'}catch{}
-  // After a recording the old output can claim to run and still be silent, so a new one is preferred then.
-  if(!outputStale&&await isAlive(audio))return
-  const next=createOutput()
-  if(!await isAlive(next.context)){
-    next.context.close().catch(()=>{})
-    if(await isAlive(audio))outputStale=false
-    return
-  }
-  const old=audio
-  audio=next.context;gain=next.gain;outputStale=false
-  // A clip may still be decoding on the old one.
-  setTimeout(()=>old.close().catch(()=>{}),5000)
-}
-
-export async function unlock(){
+function setSession(){
   const kind=micOpen?'play-and-record':'playback'
   if(session&&session.type!==kind)try{session.type=kind}catch{}
-  if(!audio&&typeof AudioContext!=='undefined'){const output=createOutput();audio=output.context;gain=output.gain}
-  if(audio&&audio.state!=='closed')await wake(audio)
-  // An output that will not wake inside a tap is replaced inside that tap.
-  if(session&&!micOpen&&audio&&audio.state!=='running'&&navigator.userActivation?.isActive){
-    const old=audio, next=createOutput()
-    next.context.resume().catch(()=>{})
-    audio=next.context;gain=next.gain;outputStale=false
-    setTimeout(()=>old.close().catch(()=>{}),5000)
-    await wake(audio)
-  }
 }
-// Browsers only let a page make sound after the first tap.
-export const canPlay=()=>audio?.state==='running'
+export function microphoneOpening(){micOpen=true;player?.pause();setSession()}
+export function microphoneClosed(){micOpen=false;setSession()}
+
+// Browsers only let a page make sound after a tap. This starts the player once, inside that tap; afterwards canPlay() is true.
+// Called without a tap it finds out whether the browser allows sound anyway (it does for sites people use a lot, and installed apps on some devices).
+export function unlock(){
+  setSession()
+  if(unlocked||typeof Audio==='undefined')return Promise.resolve()
+  if(!player){player=new Audio();player.preload='auto';player.setAttribute('playsinline','');player.muted=muted}
+  const mine=player
+  if(!mine.src.startsWith('data:'))mine.src=SILENCE
+  // Every tap tries again: an earlier try may have come too early to count as a tap.
+  const tried=mine.play().then(()=>{unlocked=true;if(mine.src.startsWith('data:'))mine.pause()},()=>{})
+  return Promise.race([tried,pauseFor(900)])
+}
+export const canPlay=()=>unlocked
 
 // Fetches one spoken line. Null when there is no sound to play; the caption is then shown for as long as it takes to read.
 export async function loadClip(url,signal){
   try{
     const r=await fetch(url,{signal,cache:'no-store'})
-    if(!r.ok||!audio)return null
+    if(!r.ok)return null
     const {audio:encoded,mouthCues}=await r.json()
     const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0))
-    return {buffer:await audio.decodeAudioData(bytes.buffer),mouthCues:mouthCues||[]}
+    // How long the line is, read from the recording itself (bytes per second are in its header).
+    const perSecond=new DataView(bytes.buffer).getUint32(28,true)
+    const duration=perSecond>0?Math.max(.2,(bytes.length-44)/perSecond):0
+    if(!duration)return null
+    return {url:URL.createObjectURL(new Blob([bytes],{type:'audio/wav'})),duration,mouthCues:mouthCues||[]}
   }catch{return null}
 }
 
-// The same line at another speed, with the voice as high as before. Made once per speed.
-function atSpeed(clip,speed){
-  if(speed===1)return clip.buffer
-  clip.fast??={}
-  if(!clip.fast[speed]){
-    try{
-      const from=clip.buffer, data=stretch(from.getChannelData(0),from.sampleRate,speed)
-      const made=audio.createBuffer(1,data.length,from.sampleRate);made.copyToChannel(data,0)
-      clip.fast[speed]=made
-    }catch{clip.fast[speed]=clip.buffer}
-  }
-  return clip.fast[speed]
-}
 // What the stage needs to move the mouth: cue() while speaking, null when done.
 export async function playable(clip,text){
-  if(clip)await refreshOutput().catch(()=>{})
-  // After a call, a lock screen or another app, the sound may only be paused.
-  if(clip&&audio&&audio.state!=='running'&&audio.state!=='closed')await wake(audio)
-  if(!clip||!canPlay()){
+  if(!clip||!unlocked||!player){
     const seconds=Math.max(1.8,text.split(/\s+/).length/2.9)/rate
     const play=()=>{
       const from=performance.now();let stopped=false
@@ -240,24 +173,27 @@ export async function playable(clip,text){
     play.duration=seconds
     return play
   }
-  const speed=rate, sound=atSpeed(clip,speed)
   const play=()=>{
-    const player=audio.createBufferSource(), context=audio, from=context.currentTime+.005
-    let stopped=false, clock=-1, moved=performance.now()
-    player.buffer=sound;player.connect(gain);player.start(from)
+    const mine=player
+    let stopped=false, over=false, clock=-1, moved=performance.now()
+    setSession()
+    mine.src=clip.url;mine.muted=muted;mine.playbackRate=rate
+    // The device refused to play: the page says so, and the lesson waits for a tap instead of running on in silence.
+    mine.play().then(()=>{mine.playbackRate=rate},e=>{if(!stopped){over=true;if(e?.name==='NotAllowedError')unlocked=false}})
     return {
       cue(){
-        const now=context.currentTime, t=(now-from)*speed   // where in the recording, for the mouth
-        if(stopped||now-from>sound.duration+.05)return null
+        if(stopped||over||mine.src!==clip.url)return null
+        const t=mine.currentTime
+        if(mine.ended||t>clip.duration+.05)return null
         // If the phone cuts the sound (a call, a system question), move on instead of waiting for ever.
-        if(now!==clock){clock=now;moved=performance.now()}
-        else if(performance.now()-moved>3000)return null
-        else if(context.state!=='running')context.resume().catch(()=>{})
+        if(t!==clock){clock=t;moved=performance.now()}
+        else if(performance.now()-moved>3000){over=true;return null}
+        else if(mine.paused&&performance.now()-moved>400)mine.play().catch(()=>{})
         return clip.mouthCues.find(c=>c.start<=t&&t<c.end)?.value||'X'
       },
-      stop(){if(stopped)return;stopped=true;try{player.stop();player.disconnect()}catch{}}
+      stop(){if(stopped)return;stopped=true;if(mine.src===clip.url)mine.pause()}
     }
   }
-  play.duration=sound.duration
+  play.duration=clip.duration/rate
   return play
 }

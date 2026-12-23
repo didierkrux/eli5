@@ -1,7 +1,7 @@
 // Keeps eli5 working without a connection: the page itself, and every lesson already seen.
 // Online, everything still comes from the server first, so an update shows at once.
 const SHELL='eli5-shell-1', LESSONS='eli5-lessons-1', FOREVER='eli5-pictures-1'
-const START=['/','/style.css','/app.js','/scenes.js','/emoji.js','/mic.js','/icons/logo.svg','/icons/favicon.svg','/mouth.js','/stretch.js','/fonts/nunito.woff2','/icons/icon-192.png']
+const START=['/','/style.css','/app.js','/scenes.js','/emoji.js','/mic.js','/icons/logo.svg','/icons/favicon.svg','/mouth.js','/fonts/nunito.woff2','/icons/icon-192.png']
 
 self.addEventListener('install',e=>{e.waitUntil(caches.open(SHELL).then(c=>c.addAll(START)).catch(()=>{}).then(()=>self.skipWaiting()))})
 self.addEventListener('activate',e=>{

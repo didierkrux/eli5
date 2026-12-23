@@ -345,6 +345,8 @@ async function play(from){
     const clip=await Promise.race([fetchClip(beat),new Promise(r=>setTimeout(r,6000,null))])
     if(token!==playToken)return
     if(l.beats[i+1])fetchClip(l.beats[i+1])
+    // A tap that came just before may still be starting the player.
+    if(clip&&!canPlay()){await unlock();if(token!==playToken)return}
     if(beat.show.length)body?.setDeskDisplay({visual:{key:l.key+':'+i}})
     const sound=await playable(clip,beat.say)
     if(token!==playToken)return
@@ -355,6 +357,11 @@ async function play(from){
     }
     await speakOut(sound)
     if(token!==playToken)return
+    // The device refused the sound part-way: wait on this line for a tap.
+    if(clip&&!canPlay()&&soundOn()){
+      l.playing=false;l.held=true;document.body.classList.add('held');drawDots()
+      return say('Tap play to hear me.')
+    }
   }
   l.playing=false;l.at=l.beats.length-1;board.revealAll();drawDots()
   // An idea counts once its explanation has been watched to the end.
