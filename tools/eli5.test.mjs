@@ -153,3 +153,9 @@ test('the ENS page sends every address on, without a list of articles',()=>{
   assert.equal(go('/x//evil.com'),'https://eli5.meebits.studio/')
   assert.equal(readFileSync(new URL('../ens/site/_redirects',import.meta.url),'utf8').trim(),'/* /index.html 200')
 })
+
+test('the voice folder from the settings file is used even though it is read late',async()=>{
+  const {voiceFolder}=await import('../speech.mjs'),before=process.env.ELI5_VOICE_DIR
+  try{process.env.ELI5_VOICE_DIR='/tmp/some-voice';assert.equal(voiceFolder(),'/tmp/some-voice')}
+  finally{if(before===undefined)delete process.env.ELI5_VOICE_DIR;else process.env.ELI5_VOICE_DIR=before}
+})

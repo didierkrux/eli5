@@ -11,11 +11,12 @@ import {fileURLToPath} from 'node:url'
 
 const run=promisify(execFile)
 const runnable=path=>{try{accessSync(path,constants.X_OK);return true}catch{return false}}
-const dir=resolvePath(process.env.ELI5_VOICE_DIR||fileURLToPath(new URL('./work/voice',import.meta.url)))
-const python=join(dir,'venv/bin/python')
+// Looked up when needed: the settings file is read after this module loads.
+export const voiceFolder=()=>resolvePath(process.env.ELI5_VOICE_DIR||fileURLToPath(new URL('./work/voice',import.meta.url)))
+const pythonPath=()=>join(voiceFolder(),'venv/bin/python')
 const worker=fileURLToPath(new URL('./voice/worker.py',import.meta.url))
 const SAY='/usr/bin/say'
-export const hasVoice=()=>runnable(python)||runnable(SAY)
+export const hasVoice=()=>runnable(pythonPath())||runnable(SAY)
 
 // Spellings the voice reads properly. The text on screen never changes.
 const SOUNDS=[[/\bL([123])s\b/g,'layer $1s'],[/\bL([123])\b/g,'layer $1'],[/\bETH\b/g,'ether'],[/\bBTC\b/g,'bitcoin'],[/\bDeFi\b/gi,'dee fye'],[/\bDAOs\b/g,'dows'],[/\bDAO\b/g,'dow'],[/\bdApp(s?)\b/gi,'dapp$1'],[/\bZK\b/gi,'zee kay'],[/\bvs\.?(?=\s)/gi,'versus'],[/[“”"]/g,''],[/\s*[—–]\s*/g,', ']]
@@ -44,8 +45,8 @@ class NaturalVoice {
   constructor(){Object.assign(this,{proc:null,ready:null,jobs:new Map(),retryAt:0})}
   ensure(){
     if(this.ready)return this.ready
-    if(!runnable(python)||Date.now()<this.retryAt)return Promise.resolve(false)
-    const proc=this.proc=spawn(python,[worker],{stdio:['pipe','pipe','ignore'],env:{PATH:process.env.PATH,HOME:process.env.HOME,SUPERTONIC_CACHE_DIR:join(dir,'model'),ELI5_VOICE:process.env.ELI5_VOICE||''}})
+    if(!runnable(pythonPath())||Date.now()<this.retryAt)return Promise.resolve(false)
+    const proc=this.proc=spawn(pythonPath(),[worker],{stdio:['pipe','pipe','ignore'],env:{PATH:process.env.PATH,HOME:process.env.HOME,SUPERTONIC_CACHE_DIR:join(voiceFolder(),'model'),ELI5_VOICE:process.env.ELI5_VOICE||''}})
     return this.ready=new Promise(resolve=>{
       const timer=setTimeout(()=>this.reset(proc),30000)
       const settle=ok=>{clearTimeout(timer);resolve(ok)}
