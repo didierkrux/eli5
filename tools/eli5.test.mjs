@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import {mkdtempSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import {join,resolve} from 'node:path'
 import {Limits,readLimits} from '../limits.mjs'
 import {ReplyReader,buildMessage,instructions,levelById,normalizeScene} from '../teacher.mjs'
 import {Articles,articleText,parseList} from '../articles.mjs'
@@ -156,7 +156,7 @@ test('the ENS page sends every address on, without a list of articles',()=>{
 
 test('the voice folder from the settings file is used even though it is read late',async()=>{
   const {voiceFolder}=await import('../speech.mjs'),before=process.env.ELI5_VOICE_DIR
-  try{process.env.ELI5_VOICE_DIR='/tmp/some-voice';assert.equal(voiceFolder(),'/tmp/some-voice')}
+  try{process.env.ELI5_VOICE_DIR='/tmp/some-voice';assert.equal(voiceFolder(),resolve('/tmp/some-voice'))}
   finally{if(before===undefined)delete process.env.ELI5_VOICE_DIR;else process.env.ELI5_VOICE_DIR=before}
 })
 
