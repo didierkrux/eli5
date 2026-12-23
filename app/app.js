@@ -82,6 +82,7 @@ function leaveLesson(){
 }
 function route(){
   const path=location.pathname
+  asking(false)
   if(path==='/share')return shared()
   const topic=topicOf(path.match(LEARN)?.[1]), reads=hereRef()
   if(!me.level){
@@ -104,13 +105,31 @@ function route(){
   if(name==='home'){
     document.title=TITLE;drawHome()
     say(ideas.length?`Welcome back! Last time we looked at ${ideas.at(-1).c}. What’s next?`:'Hi, I’m Eli! Pick something, or ask me anything about Ethereum.')
-    if(new URLSearchParams(location.search).has('ask')){window.history.replaceState(null,'','/');$('#question').focus()}
+    if(new URLSearchParams(location.search).has('ask')){window.history.replaceState(null,'','/');asking(true)}
   }else if(name==='articles'){
     document.title='Vitalik’s articles, explained simply · eli5';showArticles()
     say('Pick an article, or paste the link of any article. I’ll give you the simple version.')
   }else{
     document.title='My progress · eli5';drawProgress()
     say(ideas.length?`You already know ${ideas.length} ${ideas.length===1?'idea':'ideas'}. Nice work!`:'Nothing here yet. Pick a first topic, and it will show up here.')
+  }
+}
+// On a phone the question box lives behind the Ask tab until a lesson is open, to leave the room to the page.
+const phone=matchMedia('(max-width:479px),(max-width:700px) and (min-height:481px)')
+function asking(on){
+  const was=document.body.classList.contains('asking'), inLesson=document.body.dataset.view==='lesson'
+  on=on&&phone.matches&&!!me.level
+  if(on===was)return
+  document.body.classList.toggle('asking',on);$('#askTab').setAttribute('aria-expanded',on)
+  if(on){
+    if(document.activeElement!==$('#question'))$('#question').focus()
+    if(inLesson)return
+    // A few things to ask, for anyone who doesn't know where to start.
+    say('What would you like to know?')
+    choices(boot.topics.filter(t=>!done.has('t:'+t.id)).slice(0,3).map(t=>[t.question,()=>go('/learn/'+t.id)]))
+  }else{
+    $('#question').blur()
+    if(!inLesson)$('#next').replaceChildren()
   }
 }
 // Something shared to the installed app: an article link opens that article, anything else is a question.
@@ -181,7 +200,7 @@ async function ask(what){
     const link=!what.article&&!/\s/.test(what.question)&&refOf(what.question)
     if(link){history=[];what={article:link}}
   }
-  stop();request?.abort()
+  asking(false);stop();request?.abort()
   const mine=request=new AbortController()
   const previous=lesson, scene=board.describe(), summary=what.article&&!what.question
   const asked=what.topic?topicOf(what.topic).question:what.question||(what.tune==='simpler'?'Explain that more simply.':what.tune==='deeper'?'Go one step deeper.':'Explain this article.')
@@ -456,8 +475,17 @@ async function start(){
   if(!ideas.length&&me.known.length){ideas=me.known.map(c=>({c}));store.set('ideas',JSON.stringify(ideas))}
   $('#version').textContent='Version '+boot.version
   $('#brand').onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();if(me.level)go('/')}
-  for(const a of document.querySelectorAll('#tabs a'))a.onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();unlock();go(a.getAttribute('href'))}
-  $('#back').onclick=()=>go(lastSection)
+  $('#askTab').onclick=e=>{e.preventDefault();unlock();asking(true)}
+  $('#question').addEventListener('focus',()=>asking(true))
+  // Leaving the box closes its view, unless a suggestion or the microphone was just tapped.
+  let touched=0
+  document.querySelector('footer').addEventListener('pointerdown',()=>{touched=Date.now()})
+  $('#ask').addEventListener('focusout',()=>setTimeout(()=>{
+    if($('#ask').contains(document.activeElement)||Date.now()-touched<700||(mic&&mic.state!=='off'&&mic.state!=='ready'))return
+    asking(false)
+  },250))
+  for(const a of document.querySelectorAll('#tabs a[data-tab]'))a.onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();unlock();go(a.getAttribute('href'))}
+  $('#back').onclick=()=>document.body.classList.contains('asking')?asking(false):go(lastSection)
   $('#levelChip').onclick=()=>$('#levelBox').showModal()
   $('#search').oninput=()=>list&&drawArticles()
   $('#forget').onclick=forget

@@ -243,7 +243,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#232
 }
 @media (max-width:700px) and (max-height:620px){#eli{min-height:88px;grid-template-columns:76px minmax(0,1fr)}#stage{height:88px}#bubble{font-size:14.5px}}
 /* A phone on its side: the picture on the left, Eli on the right, one line of controls. */
-@media (max-height:480px) and (max-width:950px){
+@media (max-height:480px) and (min-width:480px) and (max-width:950px){
   body{grid-template-rows:auto minmax(0,1fr) auto}
   header{padding:4px 14px 2px}#brand img{height:28px}#levelChip,#sound,#back{min-height:34px}#sound,#back{width:34px}
   main{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:8px;padding:0 12px 6px}
@@ -261,3 +261,15 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#232
   .view{padding:12px 14px}.view h1{font-size:22px}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.dot{display:none}.scene .now{scale:1;outline:3px solid var(--coral);outline-offset:4px}}
+
+/* Phones, upright (also while the keyboard makes the screen short): outside a lesson the question box is tucked behind the Ask tab,
+   and typing a question gets the whole screen: Eli, a few ideas, and the box above the keyboard. */
+#tabs #askTab{display:none}
+@media (max-width:479px),(max-width:700px) and (min-height:481px){
+  #tabs #askTab{display:flex}
+  body:not([data-view=lesson]):not(.asking) footer{display:none}
+  .asking #paper,.asking #tabs,.asking #small,.asking #levelChip,.asking #sound{display:none}
+  .asking #back{display:grid}
+  .asking #next{flex-direction:column;flex-wrap:nowrap;align-items:stretch;overflow:visible;margin:0;padding:0}.asking #next button{max-width:none}
+  .asking #next .soft{display:none}
+}
