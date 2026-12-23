@@ -82,7 +82,7 @@ function leaveLesson(){
 }
 function route(){
   const path=location.pathname
-  asking(false)
+  mic?.cancel();asking(false)
   if(path==='/share')return shared()
   const topic=topicOf(path.match(LEARN)?.[1]), reads=hereRef()
   if(!me.level){
@@ -200,7 +200,7 @@ async function ask(what){
     const link=!what.article&&!/\s/.test(what.question)&&refOf(what.question)
     if(link){history=[];what={article:link}}
   }
-  asking(false);stop();request?.abort()
+  mic?.cancel();asking(false);stop();request?.abort()
   const mine=request=new AbortController()
   const previous=lesson, scene=board.describe(), summary=what.article&&!what.question
   const asked=what.topic?topicOf(what.topic).question:what.question||(what.tune==='simpler'?'Explain that more simply.':what.tune==='deeper'?'Go one step deeper.':'Explain this article.')
@@ -453,7 +453,7 @@ function wireMic(){
   if(!boot.mic||!navigator.mediaDevices?.getUserMedia)return
   const b=$('#mic'), field=$('#question'), idle='Ask, or tap the mic';b.hidden=false
   field.placeholder=idle
-  let asked=false
+  let asked=false, before='off'
   // Before the browser asks for the microphone, Eli says why, and when he listens.
   navigator.permissions?.query({name:'microphone'}).then(p=>{asked=p.state!=='prompt';p.onchange=()=>{asked=p.state!=='prompt'}}).catch(()=>{})
   mic=createMic({
@@ -465,6 +465,9 @@ function wireMic(){
       if(s==='opening'&&!asked){asked=true;say('Your device will ask to use the microphone. I only listen while the button is red.')}
       if(hearing)say('I’m listening. Tap the red button when you’re done.')
       if(s==='sending')say('One moment…')
+      // Called off (another app, a tab change): Eli should not claim to be listening still.
+      if(s==='off'&&before==='hearing'&&$('#bubble').textContent.startsWith('I’m listening'))say('I stopped listening. Tap the microphone to try again.')
+      before=s
     },
     onText:text=>ask({question:text}),onProblem:say
   })
@@ -494,11 +497,11 @@ async function start(){
   let touched=0
   document.querySelector('footer').addEventListener('pointerdown',()=>{touched=Date.now()})
   $('#ask').addEventListener('focusout',()=>setTimeout(()=>{
-    if($('#ask').contains(document.activeElement)||Date.now()-touched<700||(mic&&mic.state!=='off'&&mic.state!=='ready'))return
+    if($('#ask').contains(document.activeElement)||Date.now()-touched<700||(mic&&mic.state!=='off'))return
     asking(false)
   },250))
   for(const a of document.querySelectorAll('#tabs a[data-tab]'))a.onclick=e=>{if(e.metaKey||e.ctrlKey)return;e.preventDefault();unlock();go(a.getAttribute('href'))}
-  $('#back').onclick=()=>document.body.classList.contains('asking')?asking(false):go(lastSection)
+  $('#back').onclick=()=>{mic?.cancel();document.body.classList.contains('asking')?asking(false):go(lastSection)}
   $('#levelChip').onclick=()=>$('#levelBox').showModal()
   $('#search').oninput=()=>list&&drawArticles()
   $('#forget').onclick=forget
@@ -541,7 +544,7 @@ async function start(){
     const frame=now=>{
       const dt=Math.min(.05,(now-last)/1000);last=now
       const s=mic?.state
-      b.step(dt,{thinking:thinking&&!calm.matches,listening:s==='ready'||s==='hearing',hearing:s==='hearing'})
+      b.step(dt,{thinking:thinking&&!calm.matches,listening:s==='opening'||s==='hearing',hearing:s==='hearing'})
       requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)

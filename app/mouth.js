@@ -119,14 +119,30 @@ export function setMuted(on){muted=on;if(gain)gain.gain.value=on?0:1}
 
 // iPhone and Safari: opening the microphone can leave the sound output interrupted, or running but silent.
 const session=typeof navigator!=='undefined'?navigator.audioSession:null
-let outputStale=false, micUsed=false
-// Until the microphone is used, eli5 is a plain player: full loudspeaker quality at the media volume, and audible with the silent switch on.
-// With the microphone it becomes a two-way session, and stays one: switching back mid-answer would cut Eli off.
+let outputStale=false, micOpen=false
+// eli5 is a plain player (full loudspeaker quality at the media volume, audible with the silent switch on),
+// except for the few seconds in which it listens. Nothing is spoken while the microphone is open.
 export function microphoneOpening(){
-  micUsed=true
+  micOpen=true
   if(session&&session.type!=='play-and-record')try{session.type='play-and-record'}catch{}
 }
-export function microphoneOpened(){if(session)outputStale=true}
+// The microphone has just been let go. On iPhone the old sound output is often left interrupted or silent by the recording,
+// so a new one takes its place. This usually runs inside the tap that ended the recording, which is when a new output may start;
+// otherwise the old one is kept, woken before the next line, and if all else fails the lesson waits for one tap on Play.
+export function microphoneClosed(){
+  micOpen=false
+  if(!session)return
+  try{session.type='playback'}catch{}
+  if(!audio)return
+  if(navigator.userActivation&&!navigator.userActivation.isActive){outputStale=true;return}
+  try{
+    const old=audio, next=createOutput()
+    next.context.resume().catch(()=>{})
+    audio=next.context;gain=next.gain;outputStale=false
+    // A clip may still be decoding on the old one.
+    setTimeout(()=>old.close().catch(()=>{}),5000)
+  }catch{outputStale=true}
+}
 const pauseFor=ms=>new Promise(r=>setTimeout(r,ms))
 // Eli waits for the answer to the microphone question: iPhones silence a page while they ask it.
 async function microphoneSettled(){
@@ -150,13 +166,19 @@ async function isAlive(context){
   await pauseFor(150)
   return context.currentTime>before
 }
-// Called before each reply, when nothing is playing. While the microphone is open, Safari lets a new output start without a tap.
+// Called before each line, when nothing is playing: makes sure the output really runs, and replaces it if it does not.
 async function refreshOutput(){
   if(!session||!audio)return
   await microphoneSettled()
+  if(session.type!=='playback'&&!micOpen)try{session.type='playback'}catch{}
+  // After a recording the old output can claim to run and still be silent, so a new one is preferred then.
   if(!outputStale&&await isAlive(audio))return
   const next=createOutput()
-  if(!await isAlive(next.context)){next.context.close().catch(()=>{});return}
+  if(!await isAlive(next.context)){
+    next.context.close().catch(()=>{})
+    if(await isAlive(audio))outputStale=false
+    return
+  }
   const old=audio
   audio=next.context;gain=next.gain;outputStale=false
   // A clip may still be decoding on the old one.
@@ -164,10 +186,18 @@ async function refreshOutput(){
 }
 
 export async function unlock(){
-  const kind=micUsed?'play-and-record':'playback'
+  const kind=micOpen?'play-and-record':'playback'
   if(session&&session.type!==kind)try{session.type=kind}catch{}
   if(!audio&&typeof AudioContext!=='undefined'){const output=createOutput();audio=output.context;gain=output.gain}
   if(audio&&audio.state!=='closed')await wake(audio)
+  // An output that will not wake inside a tap is replaced inside that tap.
+  if(session&&!micOpen&&audio&&audio.state!=='running'&&navigator.userActivation?.isActive){
+    const old=audio, next=createOutput()
+    next.context.resume().catch(()=>{})
+    audio=next.context;gain=next.gain;outputStale=false
+    setTimeout(()=>old.close().catch(()=>{}),5000)
+    await wake(audio)
+  }
 }
 // Browsers only let a page make sound after the first tap.
 export const canPlay=()=>audio?.state==='running'

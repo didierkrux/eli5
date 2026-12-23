@@ -8,7 +8,7 @@ Ethereum, explained simply. Eli, a talking 3D character, answers any question ab
 - **Learn.** Fifteen topics in four chapters, each with its own address (`/learn/gas`), so a lesson can be shared and bookmarked.
 - **Pictures you can play with.** Tamper with a block and watch the chain break. Trade with a pool and see the price move.
 - **Any article.** Put `eli5.meebits.studio/` in front of an article's address and Eli explains it: `eli5.meebits.studio/https://vitalik.eth.limo/general/2025/09/21/low_risk_defi.html`. It works for Vitalik's articles and for any public page, and you can also paste a link in the question box or share one to the installed app. Vitalik's articles keep their short addresses too (`eli5.meebits.studio/general/…`, and `eli5vitalik.eth.limo/general/…` once the ENS site below is published).
-- **Talk or type.** Tap the microphone, ask, and tap it again to send. Your question stays on screen above the answer.
+- **Talk or type.** Tap the microphone, ask, and tap it again to send. The microphone is open only while Eli listens. Your question stays on screen above the answer.
 - **Progress.** What you have finished and the ideas you have learned, kept in your browser only.
 - **An app.** Install it from the browser. Lessons you have already seen work offline, and an article shared to eli5 from another app opens as a lesson.
 
