@@ -47,4 +47,4 @@ If other people use it, sign Claude Code in with an [API key](https://platform.c
 
 ## Credits
 
-Built on [Walter](https://github.com/MeebCo/walter-public) by MeebCo, by way of [Elliot](https://github.com/didierkrux/elliot-english-teacher). Eli is Meebit #11752. Code: [MIT](LICENSE). Bundled software and artwork: [NOTICE](NOTICE).
+Built on [Walter](https://github.com/MeebCo/walter-public) by MeebCo, by way of [Elliot](https://github.com/didierkrux/elliot-english-teacher). Eli is Meebit #16089. Code: [MIT](LICENSE). Bundled software and artwork: [NOTICE](NOTICE).

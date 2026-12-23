@@ -291,7 +291,7 @@ async function start(){
   try{
     const {stage}=await import('./stage.js')
     const calm=matchMedia('(prefers-reduced-motion: reduce)')
-    const b=await stage($('#stage'),()=>{},{id:11752,name:'Eli',label:'Eli',head:'meebits_head_male',human:true},{props:false})
+    const b=await stage($('#stage'),()=>{},{id:16089,name:'Eli',label:'Eli',head:'meebits_head_male',human:true},{props:false})
     b.setLayout('center')
     let last=performance.now()
     const frame=now=>{

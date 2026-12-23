@@ -21,7 +21,7 @@ const compress=promisify(gzip)
 const VERSION=JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8')).version
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.glb':'model/gltf-binary','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'}
 const PACKED=new Set(['.html','.js','.css','.json','.svg','.webmanifest'])
-const EXTRA={'/body/11752.glb':join(ROOT,'assets/11752.glb'),'/poses/11752.json':join(APP,'poses-male-high.json')}
+const EXTRA={'/body/16089.glb':join(ROOT,'assets/16089.glb'),'/poses/16089.json':join(APP,'poses-male-high.json')}
 const ARTICLE_PATH=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/
 const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
 const LOOPBACK=/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/
