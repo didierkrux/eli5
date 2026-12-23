@@ -138,7 +138,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#232
   #paper{flex:1;border-radius:22px;box-shadow:0 5px 0 #E5B93C}.view{padding:18px 15px}[data-view=lesson] #lesson{padding-bottom:7px}
   .levelList{gap:13px;margin-top:16px}.levelList button{min-height:0;grid-template-columns:auto 1fr;align-items:center;padding:16px;font-size:18px}
   .feature{padding:14px 16px;margin:10px 0 18px;font-size:18px}#topics{gap:10px}#topics button{min-height:54px;padding:9px 12px}
-  #board h2{margin-bottom:14px}#player{padding-top:4px;min-height:48px}
+  #board h2{margin-bottom:14px}#player{padding-top:4px;min-height:48px;gap:6px}#dots button{width:26px}#dots .on::before{width:22px}#play,#share{padding:0 14px}
   footer{padding:0 12px 7px;gap:7px}
   #next{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px;padding:2px 12px;scrollbar-width:none}#next button{flex:none;max-width:78vw}
   #mic,#send{min-height:46px;height:46px}#mic{width:46px}#send{padding:0 19px}#question{padding:0 11px;font-size:16px}#small{font-size:12px}
