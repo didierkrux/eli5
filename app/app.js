@@ -55,8 +55,11 @@ const push=path=>{if(location.pathname+location.search!==path)window.history.pus
 function remember(){fetch('/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(me)}).catch(()=>{})}
 function setLevel(id){
   me.level=id;lean=0;remember()
-  $('#levelChip').textContent=levelOf(id).short;$('#levelChip').hidden=false
-  $('#levelChip').setAttribute('aria-label',`Level: ${levelOf(id).short}. Change it`)
+  // The same bars as in the level picker, so the chip reads as "your level" at a glance.
+  const at=boot.levels.findIndex(l=>l.id===id), all=boot.levels.length
+  $('#levelChip').replaceChildren(make('span','rungs',...boot.levels.map((_,n)=>make('i',n<=at?'on':''))),`Level ${at+1}`);$('#levelChip').hidden=false
+  $('#levelChip').setAttribute('aria-label',`Your level: ${at+1} of ${all}, ${levelOf(id).short}. Change it`)
+  $('#levelChip').title=`Level ${at+1} of ${all}: ${levelOf(id).short}`
   for(const b of document.querySelectorAll('.levelList button'))b.setAttribute('aria-pressed',b.dataset.level===id)
 }
 function learned(l,concept){
@@ -326,6 +329,11 @@ async function play(from){
     if(beat.show.length)body?.setDeskDisplay({visual:{key:l.key+':'+i}})
     const sound=await playable(clip,beat.say)
     if(token!==playToken)return
+    // The line is there but the device will not play it (after a call, or coming back to the app): one tap brings the sound back.
+    if(clip&&!canPlay()&&soundOn()){
+      l.playing=false;l.held=true;document.body.classList.add('held');drawDots()
+      return say('Tap play to hear me.')
+    }
     await speakOut(sound)
     if(token!==playToken)return
   }
@@ -407,36 +415,32 @@ function drawSound(){
   b.replaceChildren(icon(on?SOUND.on:SOUND.off));b.setAttribute('aria-pressed',on);b.title=on?'Sound is on':'Sound is off'
   setMuted(!on)
 }
-// Hold the button while speaking, or tap it once to start and once more to send.
+// One tap starts listening, the next one sends. The button turns red with a stop square while Eli listens.
+const MIC='M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3zM6 11.5a6 6 0 0 0 12 0M12 17.5v3', STOP='M8 8h8v8H8z'
 function wireMic(){
   if(!boot.mic||!navigator.mediaDevices?.getUserMedia)return
-  const b=$('#mic');b.hidden=false
-  $('#question').placeholder='Ask, or tap the mic'
-  let id=null, downAt=0, latched=false
+  const b=$('#mic'), field=$('#question'), idle='Ask, or tap the mic';b.hidden=false
+  field.placeholder=idle
+  let asked=false
+  // Before the browser asks for the microphone, Eli says why, and when he listens.
+  navigator.permissions?.query({name:'microphone'}).then(p=>{asked=p.state!=='prompt';p.onchange=()=>{asked=p.state!=='prompt'}}).catch(()=>{})
   mic=createMic({
     onState:s=>{
-      if(s==='hearing')say(latched?'I’m listening… Tap the microphone again when you’re done.':'I’m listening…')
+      const hearing=s==='hearing'
+      b.replaceChildren(icon(hearing?STOP:MIC,hearing?'data-i="stop"':''));b.setAttribute('aria-pressed',hearing)
+      b.setAttribute('aria-label',hearing?'Stop and send your question':'Ask by voice')
+      field.placeholder=hearing?'Listening… tap ■ to send':s==='sending'?'One moment…':idle
+      if(s==='opening'&&!asked){asked=true;say('Your device will ask to use the microphone. I only listen while the button is red.')}
+      if(hearing)say('I’m listening. Tap the red button when you’re done.')
       if(s==='sending')say('One moment…')
-      if(s!=='hearing'&&s!=='opening')latched=false
     },
     onText:text=>ask({question:text}),onProblem:say
   })
-  b.onpointerdown=e=>{
-    if(e.button)return
-    e.preventDefault()
-    if(latched){latched=false;return mic.release()}
-    id=e.pointerId;downAt=performance.now();try{b.setPointerCapture(id)}catch{};unlock();stop();drawDots();mic.press()
+  b.onclick=()=>{
+    if(mic.state==='hearing')return mic.release()
+    if(mic.state==='opening'||mic.state==='sending')return
+    unlock();stop();drawDots();field.blur();mic.press()
   }
-  b.onpointerup=e=>{
-    if(id!==e.pointerId)return
-    id=null
-    if(performance.now()-downAt<450){latched=true;if(mic.state==='hearing')say('I’m listening… Tap the microphone again when you’re done.')}
-    else mic.release()
-  }
-  b.onpointercancel=e=>{if(id===e.pointerId){id=null;latched=false;mic.release(true)}}
-  b.oncontextmenu=e=>e.preventDefault()
-  b.onkeydown=e=>{if((e.key===' '||e.key==='Enter')&&!e.repeat){e.preventDefault();unlock();stop();mic.press()}}
-  b.onkeyup=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();mic.release()}}
 }
 
 async function start(){

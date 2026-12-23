@@ -116,7 +116,13 @@ export function setMuted(on){muted=on;if(gain)gain.gain.value=on?0:1}
 
 // iPhone and Safari: opening the microphone can leave the sound output interrupted, or running but silent.
 const session=typeof navigator!=='undefined'?navigator.audioSession:null
-let outputStale=false
+let outputStale=false, micUsed=false
+// Until the microphone is used, eli5 is a plain player: full loudspeaker quality at the media volume, and audible with the silent switch on.
+// With the microphone it becomes a two-way session, and stays one: switching back mid-answer would cut Eli off.
+export function microphoneOpening(){
+  micUsed=true
+  if(session&&session.type!=='play-and-record')try{session.type='play-and-record'}catch{}
+}
 export function microphoneOpened(){if(session)outputStale=true}
 const pauseFor=ms=>new Promise(r=>setTimeout(r,ms))
 // Eli waits for the answer to the microphone question: iPhones silence a page while they ask it.
@@ -155,8 +161,8 @@ async function refreshOutput(){
 }
 
 export async function unlock(){
-  // Keeps Eli on the loudspeaker beside the microphone, and audible when the phone's silent switch is on.
-  if(session&&session.type!=='play-and-record')try{session.type='play-and-record'}catch{}
+  const kind=micUsed?'play-and-record':'playback'
+  if(session&&session.type!==kind)try{session.type=kind}catch{}
   if(!audio&&typeof AudioContext!=='undefined'){const output=createOutput();audio=output.context;gain=output.gain}
   if(audio&&audio.state!=='closed')await wake(audio)
 }
@@ -177,6 +183,8 @@ export async function loadClip(url,signal){
 // What the stage needs to move the mouth: cue() while speaking, null when done.
 export async function playable(clip,text){
   if(clip)await refreshOutput().catch(()=>{})
+  // After a call, a lock screen or another app, the sound may only be paused.
+  if(clip&&audio&&audio.state!=='running'&&audio.state!=='closed')await wake(audio)
   if(!clip||!canPlay()){
     const seconds=Math.max(1.8,text.split(/\s+/).length/2.9)
     const play=()=>{

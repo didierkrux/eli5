@@ -1,7 +1,17 @@
-// Hold to talk: records while the button is held, then sends the clip to be turned into text.
-import {microphoneOpened} from './mouth.js'
+// Tap to talk: records from one tap to the next (or for 30 seconds), then sends the clip to be turned into text.
+import {microphoneOpened,microphoneOpening} from './mouth.js'
 
 const PREROLL=10, MAX=Math.floor(30000/32), TAIL_MS=250
+// Where to allow the microphone again differs by device, so the message says where to look.
+const apple=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+const installed=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches
+function whyNot(e){
+  if(e?.name==='NotFoundError'||e?.name==='OverconstrainedError')return 'No microphone found. Type your question instead.'
+  if(e?.name==='NotReadableError'||e?.name==='AbortError')return 'The microphone is busy in another app. Close it there, then try again.'
+  if(apple())return installed()?'The microphone is off for eli5. Close the app fully and open it again, then choose Allow. You can always type instead.'
+    :'The microphone is off for this site. In the address bar, open the page menu, then Website Settings, and allow the microphone. You can always type instead.'
+  return 'The microphone is blocked for this site. Allow it from the lock icon next to the address, then try again. You can always type instead.'
+}
 export function createMic({onState,onText,onProblem}){
   let stream=null, ctx=null, node=null, held=false, state='off', frames=[], opening=null, level=0, idle=null
   const set=next=>{state=next;document.body.dataset.mic=next;onState(next)}
@@ -19,10 +29,11 @@ export function createMic({onState,onText,onProblem}){
   async function open(){
     if(!navigator.mediaDevices?.getUserMedia||!window.AudioWorkletNode)throw new Error('This browser cannot use the microphone here. Type your question instead.')
     set('opening')
+    microphoneOpening()
     ctx=new AudioContext();ctx.resume().catch(()=>{})
     let device
     try{device=await navigator.mediaDevices.getUserMedia({video:false,audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:false}})}
-    catch(e){throw new Error(e?.name==='NotFoundError'?'No microphone found. Type your question instead.':'Allow the microphone in your browser, then hold the button again.')}
+    catch(e){throw new Error(whyNot(e))}
     stream=device
     // On iPhone, the permission question can stop the audio engine for good. A new one may start now.
     if(navigator.audioSession&&ctx.state!=='running'){
@@ -54,8 +65,8 @@ export function createMic({onState,onText,onProblem}){
       if(!node){opening??=open().finally(()=>{opening=null});await opening}
       else ctx.resume().catch(()=>{})
     }catch(e){held=false;close();onProblem(e.message);return}
-    // The permission question can swallow the release, so the button must still be held.
-    if(!held){set('ready');rest();onProblem('Ready. Hold the button while you speak.');return}
+    // If the question was called off while the microphone opened, it just stays ready.
+    if(!held){set('ready');rest();onProblem('Ready! Tap the microphone, ask your question, then tap it again to send.');return}
     set('hearing')
   }
   async function release(discard=false){
@@ -68,7 +79,7 @@ export function createMic({onState,onText,onProblem}){
     const clip=new Int16Array(frames.length*512)
     frames.forEach((f,i)=>clip.set(f,i*512));frames=[]
     document.body.style.setProperty('--loud',0)
-    if(!clip.length){close();return onProblem('No sound came in. Hold the button and try again.')}
+    if(!clip.length){close();return onProblem('No sound came in. Tap the microphone and try again.')}
     set('sending')
     try{
       const r=await fetch('/hear',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:clip})

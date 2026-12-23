@@ -298,7 +298,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
         if(!limits.allow('h',{visitor,address},60))return send(429,{error:sayWhy.yours})
         const pcm=await body(req,MAX_CLIP)
         if(!pcm)return send(413,{error:'That was a bit long. Try a shorter question.'})
-        if(pcm.length<6400||pcm.length%2)return send(400,{error:'I didn’t catch that. Hold the button while you speak.'})
+        if(pcm.length<6400||pcm.length%2)return send(400,{error:'I didn’t catch that. Speak a little longer, then tap the microphone again.'})
         const text=await transcribe(pcm)
         return text===null?send(429,{error:sayWhy.busy}):send(200,{text:clean(text,500)})
       }
