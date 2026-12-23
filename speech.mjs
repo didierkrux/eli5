@@ -19,7 +19,7 @@ const SAY='/usr/bin/say'
 export const hasVoice=()=>runnable(pythonPath())||runnable(SAY)
 
 // Spellings the voice reads properly. The text on screen never changes.
-const SOUNDS=[[/\bL([123])s\b/g,'layer $1s'],[/\bL([123])\b/g,'layer $1'],[/\bETH\b/g,'ether'],[/\bBTC\b/g,'bitcoin'],[/\bDeFi\b/gi,'dee fye'],[/\bDAOs\b/g,'dows'],[/\bDAO\b/g,'dow'],[/\bdApp(s?)\b/gi,'dapp$1'],[/\bZK\b/gi,'zee kay'],[/\bvs\.?(?=\s)/gi,'versus'],[/[“”"]/g,''],[/\s*[—–]\s*/g,', ']]
+const SOUNDS=[[/\bVitalik/gi,'Veetahlik'],[/\bButerin/gi,'Bootairin'],[/\bL([123])s\b/g,'layer $1s'],[/\bL([123])\b/g,'layer $1'],[/\bETH\b/g,'ether'],[/\bBTC\b/g,'bitcoin'],[/\bDeFi\b/gi,'dee fye'],[/\bDAOs\b/g,'dows'],[/\bDAO\b/g,'dow'],[/\bdApp(s?)\b/gi,'dapp$1'],[/\bZK\b/gi,'zee kay'],[/\bvs\.?(?=\s)/gi,'versus'],[/[“”"]/g,''],[/\s*[—–]\s*/g,', ']]
 export const spoken=text=>SOUNDS.reduce((t,[from,to])=>t.replace(from,to),text).trim()
 
 export function pcm16ToWav(pcmBuffer,sampleRate=22050,channels=1){

@@ -159,3 +159,8 @@ test('the voice folder from the settings file is used even though it is read lat
   try{process.env.ELI5_VOICE_DIR='/tmp/some-voice';assert.equal(voiceFolder(),'/tmp/some-voice')}
   finally{if(before===undefined)delete process.env.ELI5_VOICE_DIR;else process.env.ELI5_VOICE_DIR=before}
 })
+
+test('Vitalik Buterin is said vee-tah-lik boo-teh-rin',async()=>{
+  const {spoken}=await import('../speech.mjs')
+  assert.equal(spoken("Vitalik Buterin's idea"),"Veetahlik Bootairin's idea")
+})
