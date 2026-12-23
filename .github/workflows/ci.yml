@@ -11,8 +11,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest (Apple silicon) often has no free runner, and the job is cancelled after waiting 15 minutes.
-        os: [ubuntu-latest, macos-15-intel, windows-latest]
+        # No macOS: GitHub's Mac runners often queue for many minutes, and the tests run nothing Mac-specific.
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

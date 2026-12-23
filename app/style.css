@@ -209,7 +209,8 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#232
   [data-view=lesson] #tabs{display:none}
   main{display:flex;flex-direction:column;padding:0 12px 8px;gap:8px}
   #eli{order:-1;grid-template:minmax(0,1fr)/92px minmax(0,1fr);flex:none;align-items:center;gap:6px;min-height:112px}
-  #stage{grid-area:1/1;height:112px;align-self:center;transition:height .25s}
+  /* On a phone Eli stands left of his words, so he is mirrored to turn towards them instead of off the screen. */
+  #stage{grid-area:1/1;height:112px;align-self:center;transition:height .25s;scale:-1 1}
   #bubble{grid-area:1/2;align-self:center;font-size:15px;line-height:1.28;padding:9px 13px;border-radius:var(--r-m);min-height:0;max-height:30dvh;overflow:auto}
   #bubble::after{left:-9px;bottom:auto;top:50%;margin:-9px 0 0;border:9px solid transparent;border-right-color:var(--paper);border-left:0}
   .bigEli #eli{grid-template-columns:150px minmax(0,1fr)}.bigEli #stage{height:min(250px,34dvh)}
@@ -244,7 +245,7 @@ dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#232
   body{grid-template-rows:auto minmax(0,1fr) auto}
   header{padding:4px 14px 2px}#brand img{height:28px}#levelChip,#sound,#back{min-height:34px}#sound,#back{width:34px}
   main{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:8px;padding:0 12px 6px}
-  #eli{order:0;min-height:0;grid-template:auto minmax(0,1fr)/1fr;gap:0}#stage{grid-area:2/1;height:100%;align-self:stretch}#bubble{grid-area:1/1;font-size:13.5px;max-height:120px;padding:8px 11px}#bubble::after{display:none}
+  #eli{order:0;min-height:0;grid-template:auto minmax(0,1fr)/1fr;gap:0}#stage{grid-area:2/1;height:100%;align-self:stretch;scale:1}#bubble{grid-area:1/1;font-size:13.5px;max-height:120px;padding:8px 11px}#bubble::after{display:none}
   .bigEli #eli{grid-template-columns:1fr}.bigEli #stage{height:100%}
   #small{display:none}footer{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;padding-bottom:5px}#next:empty+#ask{grid-column:1/-1}
   #next{flex-wrap:nowrap;overflow-x:auto;margin:0;padding:0;scrollbar-width:none}#next button{flex:none}
