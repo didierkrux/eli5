@@ -1,4 +1,5 @@
 import * as T from './vendor/three/build/three.module.min.js'
+import {stretch} from './stretch.js'
 
 const opennessMap={X:0,A:.08,B:.35,G:.42,C:.65,E:.72,F:.62,H:.58,D:1}
 export function cueOpenness(cue){return opennessMap[cue]??0}
@@ -110,7 +111,9 @@ export async function createMouth(model,profileArg,posesPath){
   }
 }
 
-let audio=null, gain=null, muted=false
+let audio=null, gain=null, muted=false, rate=1
+// How fast Eli talks. A line that is already playing keeps its speed; the next one uses the new one.
+export function setRate(r){rate=Math.min(2,Math.max(.5,Number(r)||1))}
 export const isMuted=()=>muted
 export function setMuted(on){muted=on;if(gain)gain.gain.value=on?0:1}
 
@@ -180,13 +183,26 @@ export async function loadClip(url,signal){
   }catch{return null}
 }
 
+// The same line at another speed, with the voice as high as before. Made once per speed.
+function atSpeed(clip,speed){
+  if(speed===1)return clip.buffer
+  clip.fast??={}
+  if(!clip.fast[speed]){
+    try{
+      const from=clip.buffer, data=stretch(from.getChannelData(0),from.sampleRate,speed)
+      const made=audio.createBuffer(1,data.length,from.sampleRate);made.copyToChannel(data,0)
+      clip.fast[speed]=made
+    }catch{clip.fast[speed]=clip.buffer}
+  }
+  return clip.fast[speed]
+}
 // What the stage needs to move the mouth: cue() while speaking, null when done.
 export async function playable(clip,text){
   if(clip)await refreshOutput().catch(()=>{})
   // After a call, a lock screen or another app, the sound may only be paused.
   if(clip&&audio&&audio.state!=='running'&&audio.state!=='closed')await wake(audio)
   if(!clip||!canPlay()){
-    const seconds=Math.max(1.8,text.split(/\s+/).length/2.9)
+    const seconds=Math.max(1.8,text.split(/\s+/).length/2.9)/rate
     const play=()=>{
       const from=performance.now();let stopped=false
       return {silent:true,cue:()=>stopped||performance.now()-from>seconds*1000?null:'X',stop(){stopped=true}}
@@ -194,14 +210,15 @@ export async function playable(clip,text){
     play.duration=seconds
     return play
   }
+  const speed=rate, sound=atSpeed(clip,speed)
   const play=()=>{
     const player=audio.createBufferSource(), context=audio, from=context.currentTime+.005
     let stopped=false, clock=-1, moved=performance.now()
-    player.buffer=clip.buffer;player.connect(gain);player.start(from)
+    player.buffer=sound;player.connect(gain);player.start(from)
     return {
       cue(){
-        const now=context.currentTime, t=now-from
-        if(stopped||t>clip.buffer.duration+.05)return null
+        const now=context.currentTime, t=(now-from)*speed   // where in the recording, for the mouth
+        if(stopped||now-from>sound.duration+.05)return null
         // If the phone cuts the sound (a call, a system question), move on instead of waiting for ever.
         if(now!==clock){clock=now;moved=performance.now()}
         else if(performance.now()-moved>3000)return null
@@ -211,6 +228,6 @@ export async function playable(clip,text){
       stop(){if(stopped)return;stopped=true;try{player.stop();player.disconnect()}catch{}}
     }
   }
-  play.duration=clip.buffer.duration
+  play.duration=sound.duration
   return play
 }

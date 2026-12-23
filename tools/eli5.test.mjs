@@ -11,6 +11,7 @@ import {claudeArgs,claudeEnv} from '../brain.mjs'
 import {createServer} from '../server.mjs'
 import {Pages,fetchPublic,isPublicAddress,normalizeUrl,pageText} from '../pages.mjs'
 import {chainState,trade} from '../app/scenes.js'
+import {stretch} from '../app/stretch.js'
 
 const T0=Date.parse('2026-12-23T10:00:00Z')
 const limitsAt=(over={},clock={t:T0})=>[new Limits({limits:{...readLimits({}),...over},now:()=>clock.t}),clock]
@@ -251,3 +252,15 @@ test('any article address works: eli5, then the address of the article',()=>serv
   const empty=await ask({article:'/https://empty.example.com/x'})
   assert.equal(empty.status,404);assert.match(JSON.parse(empty.text).error,/no article to read/)
 }))
+
+test('talking faster or slower keeps the voice at the same pitch',()=>{
+  const rate=24000, tone=Float32Array.from({length:rate*2},(_,i)=>Math.sin(2*Math.PI*200*i/rate)*(.6+.4*Math.sin(i/3000)))
+  const cycles=x=>{let n=0;for(let i=rate/10;i<x.length-rate/10;i++)if(x[i-1]<0&&x[i]>=0)n++;return n/((x.length-rate/5)/rate)}
+  for(const speed of [.75,1.25,1.5]){
+    const out=stretch(tone,rate,speed)
+    assert.ok(Math.abs(out.length/tone.length-1/speed)<.04,`length at ${speed}`)
+    assert.ok(Math.abs(cycles(out)-200)<4,`pitch at ${speed}: ${cycles(out)}`)
+    assert.ok(out.every(v=>Math.abs(v)<=1.05),`level at ${speed}`)
+  }
+  assert.equal(stretch(tone,rate,1),tone)
+})

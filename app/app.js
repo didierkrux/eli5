@@ -2,7 +2,7 @@
 import {createBoard} from './scenes.js'
 import {createMic} from './mic.js'
 import {emoji} from './emoji.js'
-import {canPlay,loadClip,playable,setMuted,unlock} from './mouth.js'
+import {canPlay,loadClip,playable,setMuted,setRate,unlock} from './mouth.js'
 
 const $=s=>document.querySelector(s)
 const make=(tag,cls,...kids)=>{const n=document.createElement(tag);if(cls)n.className=cls;n.append(...kids.filter(k=>k!=null&&k!==''));return n}
@@ -429,6 +429,19 @@ function drawArticles(){
 }
 
 // ---- Sound and microphone
+// How fast Eli talks: one tap moves to the next speed. Remembered on this device.
+const SPEEDS=[1,1.25,1.5,.75]
+function drawSpeed(){
+  const r=SPEEDS.includes(Number(store.get('speed')))?Number(store.get('speed')):1, b=$('#speed')
+  setRate(r);b.textContent=r+'×';b.classList.toggle('set',r!==1)
+  b.setAttribute('aria-label',`Talking speed: ${r} times. Change it`)
+}
+function nextSpeed(){
+  const r=SPEEDS.includes(Number(store.get('speed')))?Number(store.get('speed')):1
+  store.set('speed',String(SPEEDS[(SPEEDS.indexOf(r)+1)%SPEEDS.length]));drawSpeed()
+  // The line being spoken starts again at the new speed, so the change is heard at once.
+  if(lesson?.playing&&lesson.beats.length){unlock();play(lesson.at)}
+}
 function drawSound(){
   const on=soundOn(), b=$('#sound')
   b.replaceChildren(icon(on?SOUND.on:SOUND.off));b.setAttribute('aria-pressed',on);b.title=on?'Sound is on':'Sound is off'
@@ -514,7 +527,7 @@ async function start(){
     if(e.key===' '){e.preventDefault();togglePlay()}else if(e.key==='ArrowLeft')step(-1);else if(e.key==='ArrowRight')step(1)
   })
   if(!boot.voice)$('#sound').hidden=true
-  drawSound();wireMic()
+  drawSound();drawSpeed();$('#speed').onclick=nextSpeed;wireMic()
   addEventListener('popstate',route)
   addEventListener('pointerdown',()=>{if(!canPlay())unlock()},{passive:true})
   route()
