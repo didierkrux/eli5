@@ -170,11 +170,20 @@ test('the installed app has what it needs: worker, icons, and a way to receive s
 
 test('the ENS page sends every address on, without a list of articles',()=>{
   const page=readFileSync(new URL('../ens/site/index.html',import.meta.url),'utf8'), code=page.match(/<script>([\s\S]*)<\/script>/)[1]
-  const go=pathname=>{let to;new Function('location','document',code)({pathname,replace:u=>{to=u}},{querySelector:()=>({})});return to}
+  const go=(pathname,search='',hash='')=>{let to;new Function('location','document',code)({pathname,search,hash,replace:u=>{to=u}},{querySelector:()=>({})});return to}
   assert.equal(go('/general/2031/01/02/new.html'),'https://eli5.meebits.studio/general/2031/01/02/new.html')
-  assert.equal(go('/x//evil.com'),'https://eli5.meebits.studio/')
+  assert.equal(go('/learn/gas'),'https://eli5.meebits.studio/learn/gas')
+  assert.equal(go('/a','?b=1','#c'),'https://eli5.meebits.studio/a?b=1#c')
+  for(const p of ['/','//evil.com','/x//evil.com','/@evil.com','/.evil.com'])assert.equal(new URL(go(p)).host,'eli5.meebits.studio',p)
   assert.equal(readFileSync(new URL('../ens/site/_redirects',import.meta.url),'utf8').trim(),'/* /index.html 200')
 })
+
+test('a link to a page that does not exist opens eli5, never an error or another site',()=>serve(async({call})=>{
+  const go=async p=>{const r=await call('GET',p,{headers:{accept:'text/html'}});return [r.status,r.headers.location]}
+  assert.deepEqual(await go('/categories/blockchains.html'),[302,'/articles'])
+  for(const p of ['/nothing-here','/index.html','/.env.local','/x//evil.com'])assert.deepEqual(await go(p),[302,'/'],p)
+  assert.equal((await call('GET','/nothing-here')).status,404)
+}))
 
 test('the voice folder from the settings file is used even though it is read late',async()=>{
   const {voiceFolder}=await import('../speech.mjs'),before=process.env.ELI5_VOICE_DIR
