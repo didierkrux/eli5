@@ -1,18 +1,15 @@
 {
-  "name": "elliot-english-teacher",
-  "version": "1.6.7",
-  "description": "Learn a language by talking with Elliot, a teacher played by a 3D Meebit. Built on MeebCo's Walter.",
-  "type": "module",
+  "name": "eli5",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Crypto and Vitalik's articles, explained simply by a 3D character on a picture board.",
   "license": "MIT",
-  "engines": {
-    "node": ">=20.10.0"
-  },
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "repository": "github:didierkrux/eli5",
   "scripts": {
     "start": "node server.mjs",
-    "mcp": "node mcp.mjs",
     "test": "node --test tools/*.test.mjs",
-    "smoke": "node tools/upgrade-verify.mjs",
-    "agent": "node agent.mjs",
     "build:macos": "sh macos/build.sh",
     "build:voice": "sh voice/install.sh"
   }

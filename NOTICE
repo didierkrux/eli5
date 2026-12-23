@@ -14,20 +14,8 @@ This repository bundles the following open-source libraries and assets under the
    - License: MIT License
    - Copyright: Copyright (c) 2016-2026 Arseny Kapoulkine
 
-3. ONNX Runtime Web 1.22.0
-   - Location: app/vendor/vad/ort.wasm.min.mjs, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm
-   - License: MIT License
-   - Copyright: Copyright (c) Microsoft Corporation
-   - License text: app/vendor/vad/runtime-LICENSE
-
-4. Silero VAD v6
-   - Location: app/vendor/vad/silero_vad_v6.onnx (distributed via @ricky0123/vad-web 0.0.31)
-   - License: MIT License
-   - Copyright: Copyright (c) 2020-present Silero Team
-   - License text: app/vendor/vad/silero-LICENSE
-
-5. Bailey's Motions & MeebMouth Poses
-   - Location: app/motions/, app/poses-male-high.json, app/poses-male-low.json, app/poses-female-high.json
+3. Bailey's Motions & MeebMouth Poses
+   - Location: app/motions/, app/poses-male-high.json
    - License: MIT License
    - Copyright: Copyright (c) 2026 MeebCo
    - License text: app/motions/LICENSE

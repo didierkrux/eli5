@@ -1,379 +1,79 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f7f7fa"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
-<title>Elliot · Learn a language by talking</title><meta name="description" content="Learn a language by talking with Elliot, an elephant teacher: conversations, role plays, vocabulary and grammar. Today he teaches English, explained in French or Spanish."><link rel="canonical" href="{{origin}}/">
-<meta property="og:type" content="website"><meta property="og:site_name" content="Elliot"><meta property="og:locale" content="en_US"><meta property="og:locale:alternate" content="fr_FR"><meta property="og:locale:alternate" content="es_ES"><meta property="og:url" content="{{origin}}/">
-<meta property="og:title" content="Elliot · Learn a language by talking"><meta property="og:description" content="Learn a language by talking with Elliot, an elephant teacher: conversations, role plays, vocabulary and grammar. Today he teaches English, explained in French or Spanish.">
-<meta property="og:image" content="{{origin}}/icons/social-card.png"><meta property="og:image:type" content="image/png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Elliot, the elephant Meebit who teaches languages out loud">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="Elliot · Learn a language by talking"><meta name="twitter:description" content="Learn a language by talking with Elliot, an elephant teacher: conversations, role plays, vocabulary and grammar. Today he teaches English, explained in French or Spanish."><meta name="twitter:image" content="{{origin}}/icons/social-card.png">
-<link rel="icon" type="image/png" href="/icons/icon-192.png">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-title" content="Elliot">
-<link rel="stylesheet" href="style.css">
-<link rel="modulepreload" href="/main.js"><link rel="modulepreload" href="/i18n.js"><link rel="modulepreload" href="/lang/fr.js"><link rel="modulepreload" href="/lang/es.js"><link rel="modulepreload" href="/listen.js"><link rel="modulepreload" href="/chat.js"><link rel="modulepreload" href="/history.js"><link rel="modulepreload" href="/learners.js"><link rel="modulepreload" href="/mouth.js"><link rel="modulepreload" href="/stage.js"><link rel="modulepreload" href="/actions.js"><link rel="modulepreload" href="/visuals.js"><link rel="modulepreload" href="/vendor/three/build/three.module.min.js"><link rel="modulepreload" href="/vendor/three/build/three.core.min.js"><link rel="modulepreload" href="/vendor/three/addons/loaders/GLTFLoader.js">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>{{title}}</title>
+<meta name="description" content="{{about}}">
+<meta name="theme-color" content="#FFDB6E">
+<link rel="canonical" href="{{url}}">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="eli5">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{about}}">
+<meta property="og:url" content="{{url}}">
+<meta property="og:image" content="{{origin}}/icons/social-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
 </head>
-<body class="learn booting">
-<script src="early.js"></script>
-<div id="splash" aria-hidden="true"><img src="/icons/icon-192.png" alt="" width="96" height="96"><i></i></div>
+<body data-view="loading">
 <header>
-  <button type="button" id="practiceBtn" aria-label="Back" title="Back" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-  <div class="brand">
-    <h1 aria-label="Elliot">
-      <svg class="meebits-logo" viewBox="0 0 227 92" height="26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <path d="M151.274 46.7511V59.0544H162.532V91.2306H176.648V59.0544H187.766V46.7511H151.274Z" fill="currentColor"/>
-        <path d="M149.016 91.231V46.7511H134.978V91.231H149.016Z" fill="currentColor"/>
-        <path fill-rule="evenodd" clip-rule="evenodd" d="M125.362 67.3666C129.236 65.6175 131.172 62.4939 131.172 58.0584C131.172 54.8724 129.922 52.1862 127.549 49.9997C125.112 47.8756 121.176 46.7511 115.804 46.7511H96.8359V91.2306H116.241C121.739 91.2306 125.924 90.1063 128.735 87.7947C131.546 85.5458 132.984 82.2972 132.984 78.1117C132.984 75.8003 132.234 73.6138 130.86 71.6147C129.486 69.6156 127.612 68.2413 125.362 67.3666ZM117.701 63.2494H107.268V59.0677H117.701V63.2494ZM107.268 74.9274V79.1171H117.701V74.9274H107.268Z" fill="currentColor"/>
-        <path d="M226.507 0.000488281H190.024V44.4801H226.507V32.3607H204.143V28.175H224.821V16.4929H204.143V12.2986H226.507V0.000488281Z" fill="currentColor"/>
-        <path d="M187.768 0.000488281H151.285V44.4801H187.768V32.3607H165.403V28.175H186.081V16.4929H165.403V12.2991H187.768V0.000488281Z" fill="currentColor"/>
-        <path d="M226.507 46.7511H190.024V74.9257H212.614V79.1173H190.024V91.2306H226.507V63.2435H204.143V59.0541H226.507V46.7511Z" fill="currentColor"/>
-        <path d="M121.934 16.8672C122.182 17.7418 122.492 19.5537 122.926 22.1774C123.361 19.5537 123.671 17.7418 123.919 16.8672L127.269 0H149.016V44.4796H134.979V16.4953H130.799V44.4796H115.053V16.4953H110.873V44.4796H96.8359V0H118.583L121.934 16.8672Z" fill="currentColor"/>
-        <path fill-rule="evenodd" clip-rule="evenodd" d="M0 0H94.585V91.2309H0V0ZM21.0189 35.106H31.5283V56.1249H21.0189V35.106ZM63.0567 35.106H73.5662V56.1249H63.0567V35.106Z" fill="#5E6BFF"/>
-      </svg>
-      <span class="brand-sep" aria-hidden="true"></span>
-      <span class="brand-name" id="brandName">Elliot</span>
-    </h1>
-  </div>
-  <button type="button" id="boardBtn" hidden>Leaderboard</button>
-  <div class="toolbar">
-    <span id="mode" data-brain="demo">Loading</span>
-    <button id="sound" aria-pressed="false" title="Toggle spoken replies">Voice on</button>
-    <button id="chat" aria-label="Open conversation">Chat</button>
-    <details class="menu" id="moreMenu">
-      <summary title="Settings and tools">Settings</summary>
-      <div class="menuPanel">
-        <div class="menuGroup"><span class="menuTitle">AI brain</span>
-      <select id="engine" aria-label="AI Brain">
-      <option value="demo">Demo (No API Key)</option>
-      <option value="claude">Claude</option>
-      <option value="gemini">Gemini</option>
-      <option value="openai">OpenAI / Ollama</option>
-      <option value="codex">Codex CLI</option>
-    </select>        <button id="setupBtn" type="button" title="Configure Claude, Gemini, OpenAI / Ollama &amp; Codex CLI">Setup</button></div>
-        <div class="menuGroup"><span class="menuTitle">Character</span>
-    <div class="pickers">
-      <select id="projectSelect" aria-label="Active project workspace" title="Switch active workspace" hidden>
-        <option value="workspace">workspace</option>
-      </select>
-      <select id="bodySelect" aria-label="Meebit body" title="Switch between bundled Meebits or local/verified holder Meebits">
-        <option value="5061">Meebit #5061</option>
-      </select>
-      <button id="meebitsBtn" type="button" title="Switch Meebit &amp; holder verification">Meebits</button>
-    </div>
-        </div>
-        <div class="menuGroup"><span class="menuTitle">Tools</span><div class="menuGrid">
-          <button id="tutorBtn" aria-pressed="false" title="Toggle Socratic Tutor mode">Tutor</button>
-          <button id="workspaceBtn" aria-pressed="false" title="Toggle Workspace Outputs panel">Workspace</button>
-          <button id="watchBtn" title="Background project watchers &amp; monitors">Watch</button>
-          <button id="meetBtn" aria-pressed="false" title="Experimental: Google Meet, OBS Webcam &amp; Virtual Audio Routing">Meet</button>
-          <button id="joinMeetBtn" title="Experimental: Launch Walter into a Google Meet call with OBS Virtual Camera and Wake Word">Join Meet</button>
-        </div></div>
-      </div>
-    </details>
-  </div>
+  <a id="brand" href="/" aria-label="eli5, home">eli<b>5</b></a>
+  <button id="levelChip" type="button" hidden aria-haspopup="dialog"></button>
+  <button id="sound" type="button" aria-pressed="true">🔊<span class="hide">Sound</span></button>
 </header>
-<div id="stageWorkspace">
 <main>
-  <canvas aria-label="Interactive 3D Meebit on stage with a status monitor behind and a voxel beacon on the right"></canvas>
-  <div id="thinking" aria-hidden="true"><span id="thinkingLabel"></span><i></i><i></i><i></i></div>
-  <aside id="tutorCard" hidden aria-label="Socratic Tutor Skill Map">
-    <div class="tutorHead">
-      <strong id="tutorTitle">Socratic Tutor</strong>
-      <span id="tutorPct" class="pill ok">0%</span>
-      <button type="button" id="tutorReset" class="tiny" title="Reset skill map">Reset</button>
+  <section id="paper">
+    <div id="levels" class="view">
+      <h1>How much do you know about crypto?</h1>
+      <p class="lead">Eli explains everything at your level. You can change it at any time.</p>
+      <div class="levelList"></div>
     </div>
-    <div id="tutorStarters" class="tutorStarters">
-      <button type="button" class="tiny" data-tutor-topic="Teach me LLM training using the Socratic method">LLM training</button>
-      <button type="button" class="tiny" data-tutor-topic="Teach me Python async from scratch">Python async</button>
-      <button type="button" class="tiny" data-tutor-topic="Help me master Solidity security">Solidity security</button>
+    <div id="home" class="view">
+      <h1>What should we look at?</h1>
+      <button id="openArticles" type="button" class="feature" aria-haspopup="dialog"><span aria-hidden="true">📜</span><span><strong>Vitalik’s articles</strong><small>Pick one, get the simple version</small></span></button>
+      <div id="topics"></div>
     </div>
-  </aside>
-  <section id="learnHome" hidden aria-labelledby="learnTitle">
-    <h2 id="learnTitle"></h2>
-    <div id="choices"></div>
-    <p id="placeNote" hidden></p>
-    <button type="button" id="updateBtn" hidden></button>
-    <p id="homeFoot"><button type="button" id="newsBtn"></button><a href="https://meebits.studio/" target="_blank" rel="noopener">meebits.studio</a></p>
-    <div hidden><div id="tutorSkills" class="tutorSkills"></div></div>
+    <div id="lesson" class="view">
+      <p id="source" hidden><span></span> <a target="_blank" rel="noopener">Read the original</a></p>
+      <div id="board" tabindex="-1"></div>
+      <div id="player">
+        <button id="play" type="button">Pause</button>
+        <div id="dots" role="group" aria-label="Steps"></div>
+        <button id="share" type="button" hidden>Copy link</button>
+      </div>
+    </div>
   </section>
-  <aside id="visualCard" hidden aria-label="Board">
-    <div class="visualCardHead">
-      <strong id="visualHeading"></strong>
-      <button type="button" id="visualDismiss" aria-label="Close board" title="Close board">×</button>
-    </div>
-    <div id="visualBody"></div>
-  </aside>
-  <aside id="alertCard" hidden aria-live="assertive">
-    <div class="alertHead">
-      <strong id="alertTitle">Watcher failed</strong>
-      <button type="button" id="alertDismiss" aria-label="Dismiss alert">×</button>
-    </div>
-    <p id="alertSummary"></p>
-    <details id="alertDetails"><summary>Output log</summary><pre id="alertLog"></pre></details>
-    <div class="alertActions">
-      <button type="button" id="alertAsk" class="primary">Ask Meebit to explain</button>
-      <button type="button" id="alertRerun">Re-run check</button>
-    </div>
+  <aside id="eli">
+    <p id="bubble" aria-live="polite">Hi, I’m Eli!</p>
+    <canvas id="stage" aria-label="Eli, your teacher"></canvas>
   </aside>
 </main>
-<aside id="workspacePanel" hidden aria-label="Workspace Outputs">
-  <div class="workspaceHead">
-    <div class="workspaceTitle">
-      <strong>Workspace Outputs</strong>
-      <span class="pill ok" id="workspaceCount">0</span>
-    </div>
-    <div class="workspaceActions">
-      <button type="button" id="workspaceClear" class="tiny" title="Clear outputs">Clear</button>
-      <button type="button" id="workspaceClose" class="tiny" aria-label="Close workspace">×</button>
-    </div>
-  </div>
-  <div id="workspaceStream">
-    <div id="workspaceEmpty">
-      <p>Code, plans, visuals, and structured outputs appear here as you build together.</p>
-    </div>
-  </div>
-</aside>
-</div>
-<dialog id="history" aria-label="Conversation and voice settings">
- <div id="panel">
-  <div class="row"><h2>Conversation</h2><button id="dismiss" aria-label="Close conversation">×</button></div>
-  <p id="model">Connecting…</p>
-  <section id="messages">
-    <div id="empty">
-      <p>Your messages and full answers appear here. Switch between <b>Demo (No API Key)</b>, <b>Claude</b>, <b>Gemini</b>, <b>OpenAI / Ollama</b>, and <b>Codex CLI</b> without losing context.</p>
-      <details id="restore"><summary>Restore an earlier conversation</summary>
-        <p>Paste a conversation transcript. Your next question will include recent messages for context. No requests are replayed.</p>
-        <textarea id="prior" aria-label="Earlier conversation" rows="4" autocomplete="off" placeholder="Paste messages here"></textarea>
-        <button id="recover">Restore messages</button>
-        <p id="restoreError" role="status"></p>
-      </details>
-    </div>
-  </section>
-  <details id="setup">
-    <summary>Voice, Memory &amp; AI Brain settings</summary>
-    <div class="setupGrid">
-      <div class="setupSection twoCol">
-        <span class="setupHint">Configure Claude, Gemini, OpenAI / Ollama, or Codex CLI</span>
-        <button type="button" id="openSetupBtn" class="tiny primary">AI Brain Setup…</button>
-      </div>
-      <div class="setupSection twoCol">
-        <label>Voice <select id="voiceSelect"></select></label>
-        <label class="toggle"><input type="checkbox" id="bargeToggle" checked> Hands-free barge-in</label>
-      </div>
-      <div class="setupSection">
-        <div class="setupTitle">Persistent memory <button type="button" id="clearMem" class="tiny">Clear all</button></div>
-        <ul id="memoryList"></ul>
-        <div class="inlineForm">
-          <input id="memoryInput" type="text" maxlength="240" placeholder="Teach your Meebit something to remember…">
-          <button type="button" id="addMem">Remember</button>
-        </div>
-      </div>
-    </div>
-  </details>
-  <div class="row"><label id="depth">Reasoning <select id="effort"></select></label><button id="clear">New chat</button></div>
- </div>
-</dialog>
-<dialog id="setupDialog" aria-label="AI Brain Setup">
-  <div id="setupPanel">
-    <div class="row"><h2>AI Brain Setup</h2><button type="button" id="setupDismiss" aria-label="Close setup">×</button></div>
-    <p class="setupHint">Demo mode works right away with zero API keys. Connect any provider below — keys are saved locally in <code>.meebit-secrets.json</code> (mode 0600) and never leave your machine except to call your chosen API.</p>
-    <div class="setupTabs" role="tablist" aria-label="AI Providers">
-      <button type="button" class="setupTab active" role="tab" aria-selected="true" data-setup-tab="claude">Claude <span id="claudeTabDot" class="tabDot"></span></button>
-      <button type="button" class="setupTab" role="tab" aria-selected="false" data-setup-tab="gemini">Gemini <span id="geminiTabDot" class="tabDot"></span></button>
-      <button type="button" class="setupTab" role="tab" aria-selected="false" data-setup-tab="openai">OpenAI / Ollama <span id="openaiTabDot" class="tabDot"></span></button>
-      <button type="button" class="setupTab" role="tab" aria-selected="false" data-setup-tab="codex">Codex CLI <span id="codexTabDot" class="tabDot"></span></button>
-    </div>
-    <form id="setupForm">
-      <section class="setupTabPanel" data-setup-panel="claude">
-        <div class="setupTitle">Claude (Claude Code CLI or Anthropic API) <span id="claudeStatus" class="pill">Not configured</span></div>
-        <p id="claudeCliDetail" class="setupHint">Auto-detects a signed-in <code>claude</code> CLI (no API key needed), or add an Anthropic API key below.</p>
-        <label class="fieldGroup">
-          <span>API Key (<code>ANTHROPIC_API_KEY</code> — optional if signed into Claude Code CLI)</span>
-          <div class="inlineForm">
-            <input id="anthropicApiKey" type="password" placeholder="sk-ant-…" autocomplete="off">
-            <button type="button" class="tiny" data-clear-key="anthropicApiKey">Clear key</button>
-          </div>
-        </label>
-        <label class="fieldGroup">
-          <span>Model</span>
-          <input id="anthropicModel" type="text" placeholder="claude-sonnet-4-5" autocomplete="off">
-        </label>
-        <p class="setupHint"><strong>Claude Desktop / Cursor MCP:</strong> run <code>node mcp.mjs</code> as a stdio MCP server while <code>npm start</code> is running (see <code>README.md</code>).</p>
-      </section>
-      <section class="setupTabPanel" data-setup-panel="gemini" hidden>
-        <div class="setupTitle">Gemini (Google AI Studio API) <span id="geminiStatus" class="pill">Not configured</span></div>
-        <label class="fieldGroup">
-          <span>API Key (<code>GEMINI_API_KEY</code>)</span>
-          <div class="inlineForm">
-            <input id="geminiApiKey" type="password" placeholder="AIza…" autocomplete="off">
-            <button type="button" class="tiny" data-clear-key="geminiApiKey">Clear key</button>
-          </div>
-        </label>
-        <label class="fieldGroup">
-          <span>Model</span>
-          <input id="geminiModel" type="text" placeholder="gemini-2.5-flash" autocomplete="off">
-        </label>
-      </section>
-      <section class="setupTabPanel" data-setup-panel="openai" hidden>
-        <div class="setupTitle">OpenAI / Ollama / Local Compatible <span id="openaiStatus" class="pill">Not configured</span></div>
-        <p class="setupHint">Works with OpenAI, OpenRouter, LM Studio, or local Ollama (no API key needed for <code>127.0.0.1</code> / <code>localhost</code>).</p>
-        <label class="fieldGroup">
-          <span>API Key (<code>OPENAI_API_KEY</code>)</span>
-          <div class="inlineForm">
-            <input id="openaiApiKey" type="password" placeholder="sk-… (optional for localhost Ollama)" autocomplete="off">
-            <button type="button" class="tiny" data-clear-key="openaiApiKey">Clear key</button>
-          </div>
-        </label>
-        <label class="fieldGroup">
-          <span>Base URL</span>
-          <div class="inlineForm">
-            <input id="openaiBaseUrl" type="url" placeholder="https://api.openai.com/v1" autocomplete="off">
-            <button type="button" id="ollamaPresetBtn" class="tiny">Use Ollama</button>
-          </div>
-        </label>
-        <label class="fieldGroup">
-          <span>Model</span>
-          <input id="openaiModel" type="text" placeholder="gpt-4o-mini" autocomplete="off">
-        </label>
-      </section>
-      <section class="setupTabPanel" data-setup-panel="codex" hidden>
-        <div class="setupTitle">Codex CLI <span id="codexStatus" class="pill">Checking…</span></div>
-        <p id="codexDetail" class="setupHint">Auto-detected from <code>CODEX_BIN</code>, your <code>PATH</code>, or <code>~/.local/bin/codex</code>.</p>
-      </section>
-      <p id="setupNotice" class="setupHint" role="status"></p>
-      <div class="row setupFooter">
-        <span class="setupHint">Empty API key fields keep your existing saved key.</span>
-        <button type="submit" id="saveSetupBtn" class="primary">Save settings</button>
-      </div>
-    </form>
-  </div>
-</dialog>
-<dialog id="meetDialog" aria-label="Google Meet &amp; Virtual Webcam (Experimental)">
-  <div id="meetPanel">
-    <div class="row"><h2>Google Meet &amp; Webcam <span class="pill">Experimental</span></h2><button type="button" id="meetDismiss" aria-label="Close Meet setup">×</button></div>
-    <p class="setupHint">Experimental 2-tile hack to let your 3D Meebit join a live Google Meet call via OBS Virtual Camera and virtual audio routing. Works best in Chrome + OBS (and BlackHole 2ch + 16ch on macOS, or VB-Cable on Windows).</p>
-    <div class="setupSection">
-      <div class="setupTitle">1. Dial In to Google Meet <span id="meetEnvBadges" class="pill">Checking…</span></div>
-      <form id="meetDialForm" class="inlineForm">
-        <input id="meetUrlInput" type="text" placeholder="https://meet.google.com/xxx-xxxx-xxx or code (blank = new)" autocomplete="off">
-        <button type="submit" class="primary">Dial In</button>
-      </form>
-      <label class="toggle"><input type="checkbox" id="meetLaunchObs" checked> Also open OBS for Virtual Camera (auto-installs <code>obs/Walter_Webcam.json</code>)</label>
-      <p id="meetNotice" class="setupHint" role="status"></p>
-    </div>
-    <div class="setupSection">
-      <div class="setupTitle">2. Wake Word (“Hey Walter”)</div>
-      <label class="toggle"><input type="checkbox" id="meetModeToggle"> Enable Meeting Mode (only respond when addressed)</label>
-      <div class="twoCol" style="margin-top:8px">
-        <label>Wake phrase <input id="meetWakeInput" type="text" value="hey walter" maxlength="40"></label>
-        <label>Follow-up window
-          <select id="meetFollowUp">
-            <option value="0">Off (require wake word every turn)</option>
-            <option value="12000">12 seconds</option>
-            <option value="18000" selected>18 seconds</option>
-            <option value="30000">30 seconds</option>
-          </select>
-        </label>
-      </div>
-    </div>
-    <div class="setupSection">
-      <div class="setupTitle">3. Webcam Mirror &amp; Virtual Audio Routing</div>
-      <div class="inlineForm" style="flex-wrap:wrap;gap:6px">
-        <label class="toggle"><input type="checkbox" id="meetWebcamToggle"> Head &amp; shoulders webcam framing</label>
-        <button type="button" id="meetPopoutBtn" class="tiny">Pop-out Webcam</button>
-        <button type="button" id="meetCopyObsBtn" class="tiny">Copy OBS Browser Source URL</button>
-      </div>
-      <div class="twoCol" style="margin-top:8px">
-        <label>Listen from (Meet audio / Mic) <select id="meetInputSelect"><option value="">System Default Mic</option></select></label>
-        <label>Speak to (Meet mic / Output) <select id="meetOutputSelect"><option value="">System Default Speaker</option></select></label>
-      </div>
-      <div class="inlineForm" style="margin-top:6px;flex-wrap:wrap;gap:6px">
-        <button type="button" id="meetRefreshDevices" class="tiny">Refresh audio devices</button>
-        <button type="button" id="meetTestVoiceBtn" class="tiny">Test Voice → Meet Mic</button>
-      </div>
-      <p class="setupHint" style="margin-top:6px"><strong>2-Tile Setup:</strong> In <em>your</em> browser, use your normal webcam &amp; headset. In <em>Walter's</em> Chrome window, pick Camera: <code>OBS Virtual Camera</code>, Mic: <code>BlackHole 16ch</code>, Speaker: <code>BlackHole 2ch</code> (or VB-Cable on Windows).</p>
-    </div>
-    <div class="setupSection">
-      <div class="setupTitle">Live Meeting Gate Log</div>
-      <ul id="meetLog" class="meetLog"><li class="setupHint">No meeting speech heard yet.</li></ul>
-    </div>
-  </div>
-</dialog>
-<dialog id="watchersDialog" aria-label="Background watchers">
-  <div id="watchPanel">
-    <div class="row"><h2>Project Watchers</h2><button id="watchDismiss" aria-label="Close watchers">×</button></div>
-    <p id="watchProjectMeta" class="setupHint">Run checks in the active workspace. When something fails, the red beacon flashes and your Meebit tells you what broke.</p>
-    <div id="watchPresets" class="presets"></div>
-    <form id="watchForm" class="watchForm">
-      <input id="watchName" type="text" placeholder="Watcher name (e.g. Build check)" maxlength="60">
-      <input id="watchCmd" type="text" placeholder="Command (e.g. npm test)" maxlength="500" required>
-      <div class="watchFormRow">
-        <label>Repeat <select id="watchInterval"><option value="0">One-shot</option><option value="15">Every 15s</option><option value="30">Every 30s</option><option value="60">Every 60s</option></select></label>
-        <button type="submit" class="primary">Start watcher</button>
-      </div>
-    </form>
-    <div id="watchList"></div>
-  </div>
-</dialog>
-<dialog id="meebitsDialog" aria-label="Meebit Picker and Holder Verification">
-  <div id="meebitsPanel">
-    <div class="row"><h2>Meebits · Bundled &amp; Holder Verification</h2><button id="meebitsDismiss" aria-label="Close Meebits">×</button></div>
-    <p class="setupHint">Includes 4 bundled Meebits ready out of the box (Meebit #5061, #8614, #8473, #14155) with Male &amp; Female MeebMouth lip-sync. Verified holders can also load their own Meebit locally by placing <code>&lt;00000&gt;.glb</code> into <code>assets/</code> (auto-discovered on launch, zero external CDN setup). Subject to the <a class="licenseLink" href="https://meebits.com/legal/license" target="_blank" rel="noopener noreferrer">Meebits License Terms</a>.</p>
-    <div class="setupSection">
-      <div class="setupTitle">Holder Verification <span id="walletStatus" class="pill">No wallet</span></div>
-      <div class="inlineForm">
-        <input id="walletInput" type="text" placeholder="0x… Ethereum or delegate.xyz address" autocomplete="off">
-        <button type="button" id="saveWalletBtn">Set</button>
-        <button type="button" id="connectWalletBtn" class="tiny">Browser wallet</button>
-        <button type="button" id="disconnectWalletBtn" class="tiny" hidden>Clear</button>
-      </div>
-      <form id="ownedForm" class="inlineForm">
-        <input id="ownedIdInput" type="number" min="1" max="20000" placeholder="Enter Meebit # (1–20000)">
-        <button type="submit" class="primary">Verify &amp; Load</button>
-      </form>
-      <p id="meebitsNotice" class="setupHint" role="status"></p>
-    </div>
-    <div class="setupTitle">Bundled &amp; Verified Meebits</div>
-    <div id="meebitsGrid" class="meebitsGrid"></div>
-  </div>
-</dialog>
-<dialog id="review" aria-labelledby="reviewTitle">
-  <h2 id="reviewTitle"></h2>
-  <pre id="detail"></pre>
-  <div id="questions"></div>
-  <div class="row"><button id="decline" autofocus>Decline</button><button id="approve">Allow once</button></div>
-</dialog>
 <footer>
-  <section id="readout"><div id="said" role="status" hidden></div><div id="status" role="status">Getting ready…</div></section>
-  <div id="micState"><meter id="levels" min="0" max="1" value="0" aria-label="Microphone level"></meter><span id="micHint" role="status"></span><button id="finish" hidden>Done</button><button id="interrupt" hidden>Interrupt</button></div>
-  <form id="composer">
-    <textarea id="prompt" rows="1" maxlength="6000" placeholder="Ask Elliot anything…" aria-label="Message" autocomplete="off" required></textarea>
-    <button type="button" id="talk" aria-pressed="false" title="Start voice-first conversation (click to talk)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg><span>Talk</span></button>
-    <button type="submit" class="send" aria-label="Send message"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 21V3M4 11L12 3L20 11"/></svg></button>
+  <div id="next"></div>
+  <form id="ask" autocomplete="off">
+    <input id="question" name="question" type="text" maxlength="500" placeholder="Ask anything about crypto" aria-label="Your question" enterkeyhint="send">
+    <button id="mic" type="button" hidden aria-label="Hold to talk"><span aria-hidden="true">🎙️</span></button>
+    <button id="send" type="submit" aria-label="Ask">Ask</button>
   </form>
-  <div id="micArea">
-    <button type="button" id="micButton" aria-describedby="micLabel" aria-label="Microphone"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="2" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg></button>
-    <span id="micLabel" role="status"></span>
-    <button type="button" id="helpMe">I don’t know</button>
-  </div>
-  <nav aria-label="Quick actions">
-    <button id="englishLesson" aria-pressed="false" title="Learn English with explanations in your language">English lesson</button>
-    <button id="micLang" hidden title="Language the microphone listens for during the lesson"></button>
-    <details class="menu up" id="actionsMenu">
-      <summary>Actions</summary>
-      <div class="menuPanel">
-        <div class="menuGrid">
-          <button data-move="wave">Wave</button>
-          <button data-move="celebrate">Celebrate</button>
-          <button data-move="shrug">Shrug</button>
-          <button id="speak" title="Read your text aloud, or play a sample">Read aloud</button>
-          <button id="teach">Teach a trick</button>
-          <button id="bell"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17h16l-2-4V9a6 6 0 00-12 0v4zM10 20h4M12 3V1"/></svg> Ring bell</button>
-        </div>
-        <div id="rule"></div>
-      </div>
-    </details>
-    <button id="stop" title="Stop playback or save unfinished speech as a draft. Sent questions stay in Chat."><i></i> Stop</button>
-  </nav>
+  <p id="small">Eli is an AI and can be wrong. Not financial advice.</p>
 </footer>
-<script type="module" src="main.js"></script>
-</body></html>
+<dialog id="levelBox" aria-labelledby="levelTitle">
+  <h2 id="levelTitle">How should Eli explain things?</h2>
+  <div class="levelList"></div>
+  <button type="button" class="close">Close</button>
+</dialog>
+<dialog id="articleBox" aria-labelledby="articleTitle">
+  <h2 id="articleTitle">Vitalik’s articles</h2>
+  <p class="lead">From vitalik.eth.limo. eli5 is unofficial and not affiliated with Vitalik.</p>
+  <input id="search" type="search" placeholder="Search by title" aria-label="Search the articles">
+  <div id="articleList"></div>
+  <button type="button" class="close">Close</button>
+</dialog>
+<noscript>eli5 needs JavaScript to draw and talk.</noscript>
+</body>
+</html>

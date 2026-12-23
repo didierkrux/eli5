@@ -1,760 +1,293 @@
-import {transcribe,isServerSttAvailable} from './listen.mjs'
-import {createBridge} from './bridge.mjs'
-import {voice,listVoices,warmupVoice,shutdownVoice,isServerTtsAvailable,estimateCues,playToDevice,stopDevicePlayback,isPlayDeviceAvailable,voiceStatus} from './speech.mjs'
-import {inspectMeetEnv,dialGoogleMeet,oneClickJoinMeeting} from './meet.mjs'
-import {MemoryStore} from './memory.mjs'
-import {WatcherManager} from './watchers.mjs'
-import {listProjects,inspectProject} from './projects.mjs'
-import {
-  DEFAULT_MEEBIT_ID,
-  BUNDLED_MEEBITS,
-  BUNDLED_IDS,
-  padId,
-  validMeebitId,
-  validAddress,
-  describeMeebit,
-  authorizeMeebit,
-  findGlbPath,
-  listLocalDropInIds,
-  loadEnvFiles
-} from './meebits.mjs'
+// eli5: crypto and Vitalik's articles, explained simply by a 3D character on a picture board.
 import http from 'node:http'
-import {access,readFile,stat} from 'node:fs/promises'
-import {createHash} from 'node:crypto'
+import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto'
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {readFile,stat} from 'node:fs/promises'
 import {gzip} from 'node:zlib'
-import {constants} from 'node:fs'
-import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
-import {fileURLToPath,pathToFileURL} from 'node:url'
 import {extname,join} from 'node:path'
-import {valid} from './app/actions.js'
-import {normalizeVisual} from './prompt.mjs'
-import {accessFromEnv,createAccess,isRemote} from './access.mjs'
-import {Learners,learnerScope,readKey,scopedMemory} from './learners.mjs'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {Articles,SITE} from './articles.mjs'
+import {Answers,replay} from './answers.mjs'
+import {askClaude} from './brain.mjs'
+import {Limits} from './limits.mjs'
+import {canListen,MAX_CLIP,transcribe} from './listen.mjs'
+import {closeVoice,hasVoice,speak,warmVoice} from './speech.mjs'
+import {LEVELS,TOPICS,TUNES,ReplyReader,buildMessage,clean,instructions,levelById} from './teacher.mjs'
 
-const ENGINE_ROOT=fileURLToPath(new URL('.',import.meta.url))
-loadEnvFiles(ENGINE_ROOT)
-
-export {loadEnvFiles}
-
-const BOOT_ID=crypto.randomUUID()
-const SHARED_APP_DIR=join(ENGINE_ROOT,'app')
-const PLANNER_BIN=join(ENGINE_ROOT,'work','planner')
-const isMain=Boolean(process.argv[1])&&import.meta.url===pathToFileURL(process.argv[1]).href
-if(isMain)process.chdir(ENGINE_ROOT)
-
-const port=Number(process.env.MEEBIT_PORT||8799)
-const execute=promisify(execFile)
+const ROOT=fileURLToPath(new URL('.',import.meta.url))
+const APP=join(ROOT,'app')
 const compress=promisify(gzip)
-const PACKED=new Set(['.html','.js','.mjs','.css','.json','.wasm','.onnx','.webmanifest'])
-const files=new Map()
+const VERSION=JSON.parse(readFileSync(join(ROOT,'package.json'),'utf8')).version
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.glb':'model/gltf-binary','.png':'image/png','.svg':'image/svg+xml','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'}
+const PACKED=new Set(['.html','.js','.css','.json','.svg','.webmanifest'])
+const EXTRA={'/body/11752.glb':join(ROOT,'assets/11752.glb'),'/poses/11752.json':join(APP,'poses-male-high.json')}
+const ARTICLE_PATH=/^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/
+const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+const LOOPBACK=/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/
+const YEAR=365*24*3600
 
-// Page files are kept compressed in memory. Browsers keep a copy too and only ask whether it changed.
-async function sendFile(req,res,filePath,fill=null){
-  const {mtimeMs,size}=await stat(filePath)
-  const version=`${mtimeMs}:${size}:${fill||''}`
-  let file=files.get(filePath)
-  if(file?.version!==version){
-    let raw=await readFile(filePath)
-    if(fill)raw=Buffer.from(raw.toString('utf8').replaceAll('{{origin}}',fill))
-    file={version,raw,packed:PACKED.has(extname(filePath))?await compress(raw):null,etag:createHash('sha1').update(raw).digest('base64url')}
-    files.set(filePath,file)
-  }
-  const packed=file.packed&&/\bgzip\b/.test(req.headers['accept-encoding']||'')
-  const etag=`W/"${file.etag}"`
-  // “private” keeps Cloudflare from holding files and telling browsers to reuse them for hours.
-  res.setHeader('Cache-Control','private, no-cache');res.setHeader('ETag',etag);res.setHeader('Vary','Accept-Encoding')
-  if(String(req.headers['if-none-match']||'').includes(etag.slice(2))){res.writeHead(304);return res.end()}
-  res.writeHead(200,{'Content-Type':mime[extname(filePath)],...(packed?{'Content-Encoding':'gzip'}:{})})
-  res.end(packed?file.packed:file.raw)
-}
-const mime={
-  '.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css',
-  '.json':'application/json','.glb':'model/gltf-binary','.mjs':'text/javascript',
-  '.wasm':'application/wasm','.onnx':'application/octet-stream',
-  '.png':'image/png','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json'
-}
-
-const withoutPaths=({model,poses,binary,baseUrl,...rest}={})=>({...rest,...(poses?{poses:true}:{}),...(model&&!String(model).includes('/')?{model}:{})})
-
-export async function isPlannerAvailable(){
+export function loadEnv(file=join(ROOT,'.env.local'),env=process.env){
   try{
-    await access(PLANNER_BIN,constants.X_OK)
-    return true
-  }catch{
-    return false
-  }
-}
-
-const memory=scopedMemory(new MemoryStore())
-// A learner's progress is theirs: only changes to the owner's own lesson are announced to open pages.
-const announceTutor=tutor=>{if(!learnerScope.getStore())broadcast({type:'tutor',tutor})}
-const hubs=new Set()
-
-async function getCharacter(id){
-  const target=validMeebitId(id)||DEFAULT_MEEBIT_ID
-  const source=BUNDLED_IDS.has(target)?'bundled':(await findGlbPath(target)?'local':'owned')
-  return await describeMeebit(target,{source})
-}
-
-async function listAuthorizedCharacters(snap){
-  const localIds=await listLocalDropInIds()
-  const localSet=new Set(localIds)
-  const seen=new Set()
-  const ids=[]
-  for(const id of [...BUNDLED_MEEBITS.map(m=>m.id),...localIds,...(snap.ownedIds||[])]){
-    if(!seen.has(id)){seen.add(id);ids.push(id)}
-  }
-  return await Promise.all(ids.map(id=>describeMeebit(id,{
-    source:BUNDLED_IDS.has(id)?'bundled':(localSet.has(id)?'local':'owned')
-  })))
-}
-
-const broadcast=payload=>{
-  const line='data: '+JSON.stringify(payload)+'\n\n'
-  for(const viewers of hubs)for(const v of viewers)v.write(line)
-}
-
-const watchers=new WatcherManager({
-  cwd:process.cwd(),
-  onUpdate:list=>broadcast({type:'watchers',watchers:list}),
-  onAlert:alert=>broadcast({type:'alert',alert})
-})
-
-async function getProjectContext(name){
-  const [projects,project]=await Promise.all([listProjects(),inspectProject(name)])
-  return {project,projects}
-}
-
-async function switchProject(name,targetMemory=memory,targetBridge=bridge){
-  const info=await inspectProject(name)
-  await targetMemory.setPrefs({project:info.name})
-  targetBridge.resetSessions()
-  broadcast({type:'project',project:info})
-  return info
-}
-
-const bridge=createBridge({
-  memory,
-  watchers,
-  getCharacter,
-  getProjectContext,
-  onProjectSwitch:name=>switchProject(name,memory,bridge),
-  onTutorUpdate:announceTutor
-})
-warmupVoice()
-
-for(const signal of ['SIGINT','SIGTERM']){
-  process.once(signal,()=>{
-    watchers.stopAll()
-    bridge.closeAll()
-    shutdownVoice()
-    process.exit(0)
-  })
-}
-
-const SIMPLE_MOVES=new Map([
-  ['wave','wave'],['hi','wave'],['hello','wave'],['hey','wave'],
-  ['nod','nod'],['yes','nod'],
-  ['jump','jump'],['hop','jump'],
-  ['shake','shake'],['shake your head','shake'],['no','shake'],
-  ['celebrate','celebrate'],['cheer','celebrate'],['party','celebrate'],
-  ['shrug','shrug'],
-  ['think','think'],['hmm','think'],
-  ['bow','bow'],
-  ['spin','spin'],['twirl','spin'],
-  ['look left','faceBlue'],['face left','faceBlue'],['look at the monitor','faceBlue'],
-  ['look right','faceRed'],['face right','faceRed'],['look at the beacon','faceRed'],
-  ['face me','faceMe'],['look at me','faceMe'],
-  ['look at the desk','faceDesk'],['face desk','faceDesk'],
-  ['walk left','walkBlue'],['go left','walkBlue'],
-  ['run left','runBlue'],['hurry left','runBlue'],
-  ['walk right','walkRed'],['go right','walkRed'],
-  ['run right','runRed'],['hurry right','runRed'],
-  ['come back','walkCenter'],['walk center','walkCenter'],['go home','walkCenter'],['center','walkCenter'],
-  ['run home','runCenter'],['run center','runCenter'],['run back','runCenter'],
-  ['walk to the desk','walkDesk'],['walk desk','walkDesk'],
-  ['run to the desk','runDesk'],['run desk','runDesk'],
-  ['turn on the beacon','redOn'],['beacon on','redOn'],['turn on the red lamp','redOn'],['red lamp on','redOn'],
-  ['turn off the beacon','redOff'],['beacon off','redOff'],['turn off the red lamp','redOff'],['red lamp off','redOff']
-])
-
-function matchPureJsMoves(action){
-  const direct=action.toLowerCase().replace(/[?!.]+$/,'').trim()
-  if(SIMPLE_MOVES.has(direct))return [SIMPLE_MOVES.get(direct)]
-  const parts=direct.split(/(?:,\s*|\s+and\s+then\s+|\s+then\s+|\s+and\s+)/i).map(s=>s.trim()).filter(Boolean)
-  if(parts.length>1){
-    const matched=[]
-    for(const part of parts){
-      if(!SIMPLE_MOVES.has(part))return null
-      matched.push(SIMPLE_MOVES.get(part))
+    for(const line of readFileSync(file,'utf8').split('\n')){
+      const m=line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$/)
+      if(m&&env[m[1]]===undefined)env[m[1]]=m[2].replace(/^(["'])(.*)\1$/,'$2')
     }
-    return matched.slice(0,8)
-  }
-  return null
+  }catch{}
 }
 
-function pureJsQuestionReply(question,state){
-  const q=String(question||'').toLowerCase()
-  if(/\b(beacon|red lamp|red light|lamp|light)\b/.test(q)&&state&&typeof state.red==='boolean'){
-    return {moves:['faceRed','speak'],line:`The beacon is currently ${state.red?'on':'off'}.`}
-  }
-  if(/\b(who are you|what are you|your name|introduce)\b/.test(q)){
-    return {moves:['wave','speak'],line:`I'm your Meebit on stage. Ask me to wave, jump, spin, or connect an AI brain in Setup.`}
-  }
-  return {
-    moves:['nod','speak'],
-    line:`I'm in local demo mode. Try asking me to wave, jump, spin, or toggle the beacon—or add an AI key in Setup.`
-  }
+// The key that signs visitor cookies. Kept, so that a restart doesn't make everyone a new visitor.
+function cookieKey(dir){
+  const file=join(dir,'cookie.key')
+  try{const k=readFileSync(file);if(k.length===32)return k}catch{}
+  const key=randomBytes(32)
+  try{mkdirSync(dir,{recursive:true});writeFileSync(file,key,{mode:0o600})}catch{}
+  return key
 }
 
-let pending=0, speaking=0
-const planner=async (input,state)=>{
-  const prefix=input.match(/^(?:when|whenever|if|once|on) (?:i ring (?:the |a )?bell|(?:the |a )?bell(?: rings| sounds)?)[, ]+/i)
-  const command=(prefix?input.slice(prefix[0].length):input).replace(/^(?:please |(?:can|could|would) you (?:please )?)/i,'')
-  const context=state ? 'Red beacon is '+(state.red?'on':'off')+'. ' : ''
-  const opts={timeout:20000,maxBuffer:8192}
-  const hasNativePlanner=await isPlannerAvailable()
+export const isRemote=req=>!LOOPBACK.test(req.headers.host||'')||['forwarded','x-forwarded-for','x-real-ip','cf-connecting-ip'].some(h=>req.headers[h]!==undefined)
 
-  const ask=command.match(/^ask[ :,]+(.+)/i)
-  if(ask || /^(who|what|where|why|how|which|do you|are you|is the)\b/i.test(command)){
-    const q=ask?.[1]||command
-    if(hasNativePlanner){
-      try{
-        const {stdout}=await execute(PLANNER_BIN,['--reply',context+q],opts)
-        if(stdout.trim()&&stdout.trim()!=='unavailable'){
-          return {onBell:!!prefix,moves:['speak'],line:stdout.trim()}
-        }
-      }catch{}
+export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=askClaude,articles=new Articles(),limits=null,answers=null}={}){
+  let origin=null
+  try{const u=new URL(env.PUBLIC_ORIGIN||'');if(u.protocol==='https:')origin=u.origin}catch{}
+  const open=String(env.OPEN??'1')!=='0'
+  limits??=new Limits({file:join(stateDir,'usage.json')})
+  // New instructions make new answers.
+  answers??=new Answers({file:join(stateDir,'answers.json'),version:createHash('sha1').update(instructions(LEVELS[0])+LEVELS.map(l=>l.how).join()).digest('hex').slice(0,12)})
+  const key=cookieKey(stateDir)
+  const mac=text=>createHmac('sha256',key).update(text).digest('base64url').slice(0,24)
+  const files=new Map(), told=new Map()
+  let lastAsk=0
+
+  const cookies=req=>Object.fromEntries(String(req.headers.cookie||'').split(/;\s*/).map(c=>{const i=c.indexOf('=');return [c.slice(0,i),c.slice(i+1)]}))
+  function visitorOf(req){
+    const [id='',sign='']=String(cookies(req).eli5_id||'').split('.')
+    const good=mac(id)
+    return /^[\w-]{16,40}$/.test(id)&&sign.length===good.length&&timingSafeEqual(Buffer.from(sign),Buffer.from(good))?id:null
+  }
+  // What eli5 remembers of someone stays in their own browser: their level and the ideas they have seen.
+  function meOf(req){
+    try{
+      const raw=JSON.parse(Buffer.from(cookies(req).eli5_me||'','base64url').toString('utf8'))
+      return tidyMe(raw)
+    }catch{return {level:null,known:[]}}
+  }
+  function tidyMe(raw){
+    const known=(Array.isArray(raw?.known)?raw.known:[]).map(k=>clean(k,40).replace(/[^\p{L}\p{N} '’.,()/&+-]/gu,'')).filter(Boolean)
+    return {level:LEVELS.some(l=>l.id===raw?.level)?raw.level:null,known:[...new Set(known)].slice(-24)}
+  }
+  const cookie=(name,value,remote)=>`${name}=${value}; Path=/; Max-Age=${YEAR}; HttpOnly;${remote?' Secure;':''} SameSite=Lax`
+
+  async function sendFile(req,res,path,fill=null){
+    const {mtimeMs,size}=await stat(path), stamp=`${mtimeMs}:${size}:${fill?JSON.stringify(fill):''}`, slot=path+(fill?.id||'')
+    let file=files.get(slot)
+    if(file?.stamp!==stamp){
+      let raw=await readFile(path)
+      if(fill)raw=Buffer.from(raw.toString('utf8').replace(/\{\{(\w+)\}\}/g,(_,k)=>String(fill[k]??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))))
+      file={stamp,raw,packed:PACKED.has(extname(path))?await compress(raw):null,etag:createHash('sha1').update(raw).digest('base64url')}
+      if(files.size>400)files.clear()
+      files.set(slot,file)
     }
-    const fallback=pureJsQuestionReply(q,state)
-    return {onBell:!!prefix,...fallback}
+    const packed=file.packed&&/\bgzip\b/.test(req.headers['accept-encoding']||''), etag=`W/"${file.etag}"`
+    res.setHeader('Cache-Control','private, no-cache');res.setHeader('ETag',etag);res.setHeader('Vary','Accept-Encoding')
+    if(String(req.headers['if-none-match']||'').includes(etag.slice(2))){res.writeHead(304);return res.end()}
+    res.writeHead(200,{'Content-Type':MIME[extname(path)],...(packed?{'Content-Encoding':'gzip'}:{})})
+    res.end(packed?file.packed:file.raw)
   }
 
-  const speech=command.match(/^(?:(.+?)(?:,? (?:and |then |and then )?|,))?(?:say|speak|repeat)[ :,]+(.+)/i)
-  let action=speech?(speech[1]||'').trim():command
-  if(state && state.blue!==state.red){
-    action=action.replace(/(?:the )?(?:light|lamp) (?:that is|that's|which is) (off|on)\b/gi,(_,position)=>
-      (state.blue===(position.toLowerCase()==='on')?'the blue lamp':'the red lamp'))
+  const sayWhy={
+    resting:'Eli has explained so much that he needs a rest.',today:'Eli has answered all the questions he can for today.',hour:'Lots of people are asking Eli things right now.',
+    yours:'You have reached today’s limit of questions for one person.',slow:'That was a lot of questions at once. Take a short break.',one:'Eli is still answering your last question.',busy:'Eli is busy with other people. Try again in a few seconds.'
   }
-  const line=speech?.[2].replace(/^["“]|["”]$/g,'').trim()
-  let plan={onBell:false,moves:[]}
-  const pureMoves=action?matchPureJsMoves(action):null
-  if(pureMoves){
-    plan.moves.push(...pureMoves)
-  }else if(action){
-    let resolved=false
-    if(hasNativePlanner){
-      try{
-        const {stdout}=await execute(PLANNER_BIN,[action],opts)
-        const parsed=JSON.parse(stdout)
-        if(Array.isArray(parsed.moves)&&parsed.moves.length){
-          plan=parsed
-          if(plan.moves.at(-1)==='stop'&&plan.moves.length>1)plan.moves.pop()
-          resolved=true
-        }
-      }catch{}
+
+  // One answer. Saved ones are free; the rest are booked with the limits first.
+  async function answer(req,res,data,who){
+    const remote=isRemote(req), level=levelById(data.level), tune=Object.hasOwn(TUNES,data.tune||'')?data.tune:null
+    const topic=TOPICS.find(t=>t.id===data.topic)||null
+    let question=topic?topic.question:clean(data.question,500)
+    let path=typeof data.article==='string'&&ARTICLE_PATH.test(data.article)?data.article:null
+    const history=(Array.isArray(data.history)?data.history:[]).slice(-6).map(h=>({q:clean(h?.q,300),a:clean(h?.a,1200)})).filter(h=>h.q&&h.a)
+    if(!question&&!tune&&!path)return {status:400,error:'Ask a question first.'}
+
+    let close=[]
+    if(!topic&&!tune&&question){
+      const found=await articles.find(question).catch(()=>null)
+      if(found?.match&&found.match.path!==path){path=found.match.path;history.length=0;if(/^\s*(?:explain|summari[sz]e|what(?:’s|'s| is)|tell me)\b/i.test(question)||question.includes('/general/'))question=''}
+      else if(!path)close=found?.close||[]
     }
-    if(!resolved){
-      plan={
-        onBell:!!prefix,
-        moves:['shrug','speak'],
-        line:line||'Try walking, waving, jumping, spinning, or toggling the beacon—or connect an AI brain in Setup.'
-      }
-      return plan
+    const entry=path?(await articles.all().catch(()=>[])).find(a=>a.path===path):null
+    if(path&&!entry)return {status:404,error:'That article is not on Vitalik’s site, or his site cannot be reached right now.'}
+
+    // Home page questions, article summaries, and the follow-ups that a saved answer suggested.
+    const base=topic?`${level.id}|topic|${topic.id}`:path&&!question&&!tune?`${level.id}|article|${path}`:null
+    let saveAs=base
+    if(!saveAs&&!tune&&question&&typeof data.from==='string'){
+      const parent=answers.get(data.from)
+      if(parent&&data.from.startsWith(level.id+'|')&&parent.next.includes(question)&&data.from.split('>').length<4&&!close.length)saveAs=data.from+'>'+createHash('sha1').update(question).digest('base64url').slice(0,10)
     }
-  }
-  if(line){plan.line=line;plan.moves.push('speak')}
-  if(prefix)plan.onBell=true
-  return plan
-}
-
-function serve(port,opts={}){
-  const optional=typeof opts==='boolean'?opts:!!opts.optional
-  const appRoot=opts.appDir||SHARED_APP_DIR
-  const activeMemory=opts.memory||memory
-  const activeBridge=opts.bridge||bridge
-  const activeWatchers=opts.watchers||watchers
-  const customRoutes=typeof opts.routes==='function'?opts.routes:null
-  const customTranscribe=typeof opts.speech?.transcribe==='function'?opts.speech.transcribe:null
-  const customSpeak=typeof opts.speech?.speak==='function'?opts.speech.speak:null
-  const profileDefaultBrain=opts.profile?.defaultBrain||null
-  const bindHost=typeof opts.host==='string'&&opts.host.trim()?opts.host.trim():'127.0.0.1'
-  const lock=opts.access||null
-  const learners=opts.learners||new Learners()
-  let boundPort=port
-  let host=bindHost+':'+boundPort, origin='http://'+host
-  const extraOrigins=Array.isArray(opts.allowedOrigins)&&opts.allowedOrigins.length?opts.allowedOrigins:null
-  const buildAllowed=()=>{
-    const loopbackOrigins=(bindHost==='127.0.0.1'||bindHost==='localhost')
-      ? [`http://127.0.0.1:${boundPort}`,`http://localhost:${boundPort}`]
-      : [origin]
-    const allowedOriginSet=new Set([...loopbackOrigins,...(extraOrigins||[]),...(lock?[lock.origin]:[])])
-    const allowedHostSet=new Set([...allowedOriginSet].map(o=>{try{return new URL(o).host}catch{return ''}}).filter(Boolean))
-    return {allowedOriginSet,allowedHostSet}
-  }
-  let {allowedOriginSet,allowedHostSet}=buildAllowed()
-  const viewers=new Set()
-  const webcamViewers=new Set()
-  hubs.add(viewers)
-  let latest=null
-  const localBroadcast=payload=>{
-    const line='data: '+JSON.stringify(payload)+'\n\n'
-    for(const v of viewers)v.write(line)
-  }
-  const handle=async(req,res,learner)=>{
-    const send=(code,data)=>{
-      if(res.headersSent||res.writableEnded)return
-      res.writeHead(code,{'Content-Type':'application/json'})
-      res.end(JSON.stringify(data))
+    const kept=saveAs&&answers.get(saveAs)
+    const making=saveAs&&!kept?answers.making.get(saveAs):null
+    let booking=null
+    if(!kept&&!making){
+      if(remote&&!open)return {status:503,error:'Eli is having a break. Please come back later.'}
+      booking=limits.start({...who,owner:!remote})
+      if(!booking.ok)return {status:429,error:sayWhy[booking.reason],reason:booking.reason,until:booking.until}
     }
-    res.setHeader('Cache-Control','no-store')
-    res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
-    if(req.url==='/detect.js')res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'")
-    const reqOrigin=req.headers.origin&&allowedOriginSet?.has(req.headers.origin)?req.headers.origin:origin
-    const reqUrl=new URL(req.url,reqOrigin)
-    const pathname=reqUrl.pathname
-    const navigation=req.method==='GET' && pathname==='/' &&
-      req.headers['sec-fetch-mode']==='navigate' && req.headers['sec-fetch-dest']==='document'
-    const originAllowed=!req.headers.origin||allowedOriginSet.has(req.headers.origin)
-    const foreign=!originAllowed || (!extraOrigins&&['cross-site','same-site'].includes(req.headers['sec-fetch-site']))
-    const hostOk=allowedHostSet.has(req.headers.host)
-    if(!hostOk || (!navigation&&foreign))return send(403,{})
-    try {
-      const path=req.url
-      const remote=isRemote(req)&&!extraOrigins
-      if(remote){
-        if(!lock)return send(403,{})
-        if(lock.guard(req,pathname,learner,send))return
-      }
-      if(customRoutes){
-        const handled=await customRoutes(req,res,{pathname,reqUrl,send,origin:reqOrigin,bridge:activeBridge,memory:activeMemory,broadcast:localBroadcast})
-        if(handled)return
-      }
-      if(pathname==='/transcribe')return customTranscribe?await customTranscribe(req,res,send,reqOrigin):await transcribe(req,res,send,reqOrigin)
 
-      if(req.method==='GET'){
-        if(pathname==='/voice-ready'){
-          if(customTranscribe)return send(200,{pcm16:true,provider:'custom',browserFallback:true})
-          const pcm16=await isServerSttAvailable()
-          return send(200,{pcm16,browserFallback:true,lastVoice:voiceStatus()})
-        }
-        // Read each time: an update can replace the page files without a restart.
-        if(pathname==='/version')return send(200,{version:JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8')).version})
-        if(pathname==='/learners')return send(200,await learners.board({me:learner,owner:!isRemote(req)}))
-        if(pathname==='/bootstrap'){
-          const snap=await activeMemory.snapshot()
-          const place={learner:learner&&{name:learner.name,code:learner.code,access:isRemote(req)?learner.access:'code'},trusted:!isRemote(req),lapsed:!learner&&learners.hadCookie(req),board:await learners.board({me:learner,owner:!isRemote(req)})}
-          if(learner)res.setHeader('Set-Cookie',learners.cookie(learner,isRemote(req)))
-          if(remote){
-            const [voices,brains,character,serverStt]=await Promise.all([
-              listVoices(),activeBridge.statusInfo(),getCharacter(snap.characterId),
-              customTranscribe?true:isServerSttAvailable()
-            ])
-            return send(200,{
-              ...place,bootId:BOOT_ID,defaultCharacterId:character.id,characters:[withoutPaths(character)],
-              memory:{characterId:snap.characterId,voice:snap.voice,bargeIn:snap.bargeIn,tutor:learner?snap.tutor:null},
-              voices,brains:{claude:withoutPaths(brains.claude),defaultBrain:'claude'},defaultBrain:'claude',
-              capabilities:{serverTts:customSpeak?true:isServerTtsAvailable(),serverStt}
-            })
-          }
-          const [voices,brains,projCtx,chars,serverStt,macosPlanner]=await Promise.all([
-            listVoices(),
-            activeBridge.statusInfo(),
-            getProjectContext(snap.project),
-            listAuthorizedCharacters(snap),
-            customTranscribe?Promise.resolve(true):isServerSttAvailable(),
-            isPlannerAvailable()
-          ])
-          return send(200,{
-            ...place,
-            bootId:BOOT_ID,
-            defaultCharacterId:DEFAULT_MEEBIT_ID,
-            characters:chars,
-            bundledLimit:BUNDLED_MEEBITS.length,
-            vaultLimit:BUNDLED_MEEBITS.length,
-            wallet:snap.wallet||null,
-            memory:snap,
-            watchers:activeWatchers.list(),
-            voices,
-            brains,
-            defaultBrain:profileDefaultBrain||brains?.defaultBrain||'demo',
-            capabilities:{
-              serverTts:customSpeak?true:isServerTtsAvailable(),
-              serverStt,
-              macosPlanner
-            },
-            projects:projCtx.projects,
-            activeProject:projCtx.project
-          })
-        }
-        if(pathname==='/projects'){
-          const snap=await activeMemory.snapshot()
-          const projCtx=await getProjectContext(snap.project)
-          return send(200,{projects:projCtx.projects,activeProject:projCtx.project})
-        }
-        if(pathname==='/memory')return send(200,await activeMemory.snapshot())
-        if(pathname==='/watchers')return send(200,{watchers:activeWatchers.list()})
-        if(pathname==='/meet/status'){
-          const env=await inspectMeetEnv(boundPort)
-          return send(200,{...env,mirrors:webcamViewers.size,playDevice:isPlayDeviceAvailable()})
-        }
-        if(path==='/events'||path==='/events?v=3'){res.writeHead(204);res.end();return}
-        if(pathname==='/events'&&reqUrl.searchParams.get('v')==='4'){
-          res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'})
-          res.write(': connected\n\n')
-          if(remote){
-            return  // Only tells the page it is connected. Projects, memories and alerts stay on the Mac.
-          }
-          if(reqUrl.searchParams.get('role')==='webcam'){
-            webcamViewers.add(res)
-            res.on('close',()=>{webcamViewers.delete(res)})
-          }else{
-            viewers.add(res)
-            res.on('close',()=>{viewers.delete(res);if(!viewers.size) latest=null})
-          }
-          return
-        }
-        if(pathname==='/observe')return send(200,{viewers:viewers.size,state:latest,watchers:activeWatchers.list()})
+    const turn=randomUUID(), lines=[]
+    told.set(turn,{lines,at:Date.now()})
+    while(told.size>400)told.delete(told.keys().next().value)
+    res.writeHead(200,{'Content-Type':'application/x-ndjson','X-Accel-Buffering':'no'})
+    const send=o=>{if(!res.writableEnded&&!res.destroyed)res.write(JSON.stringify(o)+'\n')}
+    const emit=o=>{if(o.type==='beat'){send({...o,voice:`/voice/${turn}/${lines.length}`});lines.push(o.say)}else send(o)}
+    const finish=a=>{send({type:'end',concept:a.concept,next:a.next,key:saveAs||null});res.end()}
+    send({type:'start',article:entry?{path,title:entry.title,date:entry.date,url:SITE+path}:null,left:booking?.left??null})
 
-        const snap=await activeMemory.snapshot()
-        const activeChar=await getCharacter(snap.characterId)
-        const bodyMatch=pathname.match(/^\/body\/(\d+)\.glb$/)
-        if(bodyMatch){
-          const auth=await authorizeMeebit(bodyMatch[1],{wallet:snap.wallet,ownedIds:snap.ownedIds})
-          if(!auth.ok)return send(auth.status,{error:auth.error})
-          const glbPath=await findGlbPath(auth.id)
-          if(!glbPath){
-            return send(404,{error:`GLB for Meebit #${auth.id} not found locally. Drop ${padId(auth.id)}.glb into assets/ or set MEEBIT_ASSETS_DIR.`})
-          }
-          return await sendFile(req,res,glbPath)
+    if(kept){replay(kept,emit);return finish(kept),null}
+    if(making){
+      // Someone else asked for the same thing a moment ago: share that answer.
+      try{const a=await making;replay(a,emit);finish(a)}catch{send({type:'error',error:'Eli lost his train of thought. Try again.'});res.end()}
+      return null
+    }
+
+    lastAsk=Date.now()
+    const stop=new AbortController()
+    // An answer that will be saved is finished even if this person leaves.
+    if(!saveAs)res.on('close',()=>{if(!res.writableEnded)stop.abort()})
+    const makingKey=saveAs
+    let settle
+    if(makingKey){
+      const promise=new Promise((resolve,reject)=>{settle={resolve,reject}})
+      promise.catch(()=>{})
+      answers.making.set(makingKey,promise)
+    }
+    let usd=null
+    try{
+      const article=path?await articles.read(path):null
+      const reader=new ReplyReader(emit)
+      const known=saveAs?[]:tidyMe(data).known
+      const reply=await ask({
+        system:instructions(level,article),
+        message:buildMessage({question:question||(article?'Explain this article to me.':''),tune,history,known,board:clean(data.board,600),close}),
+        signal:stop.signal,onText:text=>reader.push(text),onAccount:info=>limits.noteAccount(info),
+        workDir:join(stateDir,'empty'),env
+      })
+      usd=reply.usd
+      reader.push(reply.text,true)
+      if(!reader.beats.length)throw new Error('Claude sent nothing to say.')
+      const done={scene:reader.scene,beats:reader.beats,concept:reader.end?.concept||'',next:reader.end?.next||[]}
+      // Only complete answers with a picture are worth keeping.
+      if(saveAs&&done.scene&&done.scene.kind!=='keep'&&done.beats.length>1&&done.next.length)answers.set(saveAs,done)
+      else saveAs=null
+      settle?.resolve(done)
+      finish(done)
+    }catch(e){
+      usd=e.usd??usd
+      settle?.reject(e)
+      if(!stop.signal.aborted)console.warn('Answer failed:',e.message)
+      if(/\b(?:usage|rate|session|weekly) limit|limit reached/i.test(e.message))limits.noteAccount({rateLimitType:'five_hour',status:'rejected',resetsAt:Math.ceil(Date.now()/1000)+1800})
+      send({type:'error',error:'Eli lost his train of thought. Try again.'});res.end()
+    }finally{
+      booking.finish(usd)
+      if(makingKey)answers.making.delete(makingKey)
+    }
+    return null
+  }
+
+  async function body(req,max){
+    const chunks=[];let size=0
+    for await(const c of req){size+=c.length;if(size>max)return null;chunks.push(c)}
+    return Buffer.concat(chunks)
+  }
+
+  const server=http.createServer(async(req,res)=>{
+    const send=(code,data)=>{if(res.headersSent)return res.end();res.writeHead(code,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
+    res.setHeader('Content-Security-Policy',CSP);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin')
+    res.setHeader('Permissions-Policy','camera=(), geolocation=(), microphone=(self)')
+    try{
+      const remote=isRemote(req), host=req.headers.host||''
+      // Only this computer and the public address may talk to eli5, which also stops other sites from reaching it.
+      if(remote?!origin||host!==new URL(origin).host:!LOOPBACK.test(host))return send(403,{})
+      const here=remote?origin:'http://'+host
+      const {pathname}=new URL(req.url,here)
+      let visitor=visitorOf(req)
+      const address=remote?String(req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']||'').split(',')[0].trim()||'unknown':'local'
+
+      if(req.method==='GET'||req.method==='HEAD'){
+        if(pathname==='/'||ARTICLE_PATH.test(pathname)){
+          const article=pathname==='/'?null:(await articles.all().catch(()=>[])).find(a=>a.path===pathname)
+          if(remote)res.setHeader('Strict-Transport-Security','max-age=31536000')
+          return await sendFile(req,res,join(APP,'index.html'),{id:article?pathname:'',origin:origin||here,url:(origin||here)+(article?pathname:'/'),
+            title:article?`${article.title}, explained simply`:'eli5 · Crypto, explained simply',
+            about:article?`Eli explains Vitalik’s article “${article.title}” with pictures and everyday comparisons, at your level.`:'Ask Eli anything about crypto, or pick one of Vitalik’s articles. He explains it with pictures, at your level.'})
         }
-        const poseMatch=pathname.match(/^\/poses\/(\d+)\.json$/)
-        if(poseMatch){
-          const auth=await authorizeMeebit(poseMatch[1],{wallet:snap.wallet,ownedIds:snap.ownedIds})
-          if(!auth.ok)return send(auth.status,{error:auth.error})
-          const info=await getCharacter(auth.id)
-          if(!info.poses)return send(404,{error:'MeebMouth poses are only available for Human Meebits.'})
-          const bytes=await readFile(info.poses)
-          res.writeHead(200,{'Content-Type':mime['.json']});return res.end(bytes)
+        if(pathname==='/boot'){
+          const set=[]
+          if(!visitor){visitor=randomBytes(16).toString('base64url');set.push(cookie('eli5_id',visitor+'.'+mac(visitor),remote))}
+          const me=meOf(req)
+          if(me.level)set.push(cookie('eli5_me',Buffer.from(JSON.stringify(me)).toString('base64url'),remote))
+          if(set.length)res.setHeader('Set-Cookie',set)
+          return send(200,{version:VERSION,me,levels:LEVELS.map(({id,name,short})=>({id,name,short})),topics:TOPICS,mic:canListen(),voice:hasVoice(),open:open||!remote})
         }
-        if(pathname==='/character.json')return send(200,remote?withoutPaths(activeChar):activeChar)
-        if(!/^\/[a-zA-Z0-9_.\/-]*$/.test(pathname)||pathname.includes('..'))return send(404,{})
-        let filePath=null
-        if(pathname==='/body.glb'){
-          filePath=activeChar.model
-          if(!filePath){
-            return send(404,{error:`GLB for Meebit #${activeChar.id} not found locally. Drop ${padId(activeChar.id)}.glb into assets/ or set MEEBIT_ASSETS_DIR.`})
-          }
+        if(pathname==='/articles')return send(200,{articles:(await articles.all()).map(({path,title,date})=>({path,title,date}))})
+        if(pathname==='/version')return send(200,{version:VERSION})
+        // For the owner and the updater, on this computer only.
+        if(pathname==='/status'&&!remote)return send(200,{version:VERSION,idleSeconds:Math.round((Date.now()-lastAsk)/1000),answersKept:answers.map.size,...limits.status()})
+        const clip=pathname.match(/^\/voice\/([\w-]{36})\/(\d)$/)
+        if(clip){
+          const line=told.get(clip[1])?.lines[Number(clip[2])]
+          if(!line)return send(404,{})
+          if(!visitor||!limits.allow('s',{visitor,address},400))return send(429,{})
+          const sound=await speak(line)
+          return sound?send(200,sound):send(503,{})
         }
-        else if(pathname==='/poses.json'){
-          filePath=activeChar.poses
-          if(!filePath)return send(404,{error:'MeebMouth poses are only available for Human Meebits.'})
-        }
-        else{
-          const rel=pathname==='/'?'index.html':pathname.slice(1)
-          if(!mime[extname(rel)])return send(404,{})
-          const candidate=join(appRoot,rel)
-          try{await access(candidate,constants.R_OK);filePath=candidate}
-          catch{
-            const shared=join(SHARED_APP_DIR,rel)
-            try{await access(shared,constants.R_OK);filePath=shared}
-            catch{return send(404,{})}
-          }
-        }
-        if(!filePath||!mime[extname(filePath)])return send(404,{})
-        return await sendFile(req,res,filePath,pathname==='/'?lock?.origin||origin:null)
+        if(EXTRA[pathname])return await sendFile(req,res,EXTRA[pathname])
+        if(!/^\/[\w./-]+$/.test(pathname)||pathname.includes('..')||pathname==='/index.html'||!MIME[extname(pathname)])return send(404,{})
+        return await sendFile(req,res,join(APP,pathname))
       }
 
-      if(req.method==='DELETE'){
-        const placeMatch=pathname.match(/^\/learners\/([0-9a-f-]{36})$/)
-        if(placeMatch){
-          if(!await learners.remove(placeMatch[1]))return send(404,{error:'Learner not found'})
-          return send(200,await learners.board({me:learner,owner:true}))
-        }
-        const memMatch=pathname.match(/^\/memory\/([a-zA-Z0-9-]+)$/)
-        if(memMatch){
-          if(memMatch[1]==='all'){await activeMemory.clearMemories();return send(200,await activeMemory.snapshot())}
-          await activeMemory.removeMemory(memMatch[1])
-          return send(200,await activeMemory.snapshot())
-        }
-        const watchMatch=pathname.match(/^\/watch\/([a-zA-Z0-9-]+)$/)
-        if(watchMatch){
-          if(!activeWatchers.remove(watchMatch[1]))return send(404,{error:'Watcher not found'})
-          return send(200,{watchers:activeWatchers.list()})
-        }
-        return send(404,{})
+      if(req.method!=='POST')return send(405,{})
+      if(req.headers.origin!==here||!visitor)return send(403,{error:'Reload the page and try again.'})
+      if(pathname==='/hear'){
+        if(req.headers['content-type']!=='application/octet-stream'||!canListen())return send(400,{})
+        if(!limits.allow('h',{visitor,address},60))return send(429,{error:sayWhy.yours})
+        const pcm=await body(req,MAX_CLIP)
+        if(!pcm)return send(413,{error:'That was a bit long. Try a shorter question.'})
+        if(pcm.length<6400||pcm.length%2)return send(400,{error:'I didn’t catch that. Hold the button while you speak.'})
+        const text=await transcribe(pcm)
+        return text===null?send(429,{error:sayWhy.busy}):send(200,{text:clean(text,500)})
       }
-
-      const contentType=String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()
-      if(req.method!=='POST'||contentType!=='application/json')return send(400,{})
-      const maxJsonBytes=(pathname==='/brain/turn'||pathname==='/codex/turn'||pathname==='/voice/play')?6_000_000:32768
-      let body=''
-      for await(const chunk of req){body+=chunk;if(body.length>maxJsonBytes)return send(413,{})}
-      const data=body?JSON.parse(body):{}
-
-      if(pathname==='/setup'||pathname==='/brain/config'){
-        try{
-          if(typeof activeBridge.saveConfig==='function'){
-            const saved=await activeBridge.saveConfig(data)
-            const brains=saved?.brains||saved?.status||await activeBridge.statusInfo()
-            return send(200,{ok:true,...(saved&&typeof saved==='object'?saved:{}),brains})
-          }
-          return await activeBridge.route('/brain/config',data,req,res,send,reqOrigin)
-        }catch(e){
-          return send(400,{error:e.message||'Could not save brain configuration.'})
-        }
+      if(req.headers['content-type']!=='application/json')return send(400,{})
+      const raw=await body(req,24000)
+      if(!raw)return send(413,{})
+      let data
+      try{data=JSON.parse(raw.toString('utf8'))}catch{return send(400,{})}
+      if(!data||typeof data!=='object')return send(400,{})
+      if(pathname==='/me'){
+        const me=tidyMe(data)
+        res.setHeader('Set-Cookie',cookie('eli5_me',Buffer.from(JSON.stringify(me)).toString('base64url'),remote))
+        return send(200,{me})
       }
-      if(pathname==='/learners/join'){
-        const away=isRemote(req)
-        const how={
-          code:data.code,apiKey:data.apiKey,trusted:!away,
-          checkCode:match=>away&&lock?lock.attempt(req,match):match()?'ok':'wrong',
-          isPassword:given=>!!lock?.isPassword(given)
-        }
-        const result=learner?await learners.unlock(learner,how):await learners.join({...how,name:data.name})
-        if(!result.learner)return send(result.status,{error:result.error,needCode:!!result.needCode,needName:!!result.needName})
-        const me=result.learner
-        res.setHeader('Set-Cookie',learners.cookie(me,away))
-        return send(200,{learner:{name:me.name,code:me.code,access:away?me.access:'code'},tutor:(await me.memory.snapshot()).tutor,board:await learners.board({me,owner:!away})})
-      }
-      // Learners never share a conversation, whatever page id their browser sends.
-      if(learner&&pathname.startsWith('/brain/')&&typeof data.page==='string')data.page=learner.id+':'+data.page
-      if(remote){
-        if(pathname==='/state'||pathname==='/webcam/sync')return send(200,{})
-        // From a phone, the AI can only talk: no files, no commands, no approvals.
-        if(pathname==='/brain/open')data.brain='claude'
-        if(pathname==='/brain/turn'){
-          data.interactive=false
-          data.state={...(data.state&&typeof data.state==='object'?data.state:{}),disableTools:true}
-        }
-      }
-      if(path.startsWith('/codex/')||path.startsWith('/brain/'))return await activeBridge.route(path,data,req,res,send,reqOrigin)
-      if(pathname==='/state'){if(viewers.size) latest=data;return send(200,{})}
-      if(pathname==='/webcam/sync'){
-        if(webcamViewers.size){
-          const line='data: '+JSON.stringify({type:'webcam',state:data})+'\n\n'
-          for(const w of webcamViewers)w.write(line)
-        }
-        return send(200,{ok:true,mirrors:webcamViewers.size})
-      }
-      if(pathname==='/meet/dial'){
-        try{
-          return send(200,await dialGoogleMeet({url:data.url,launchObs:!!data.launchObs,port:boundPort}))
-        }catch(e){
-          return send(400,{error:e.message||'Could not open Google Meet.'})
-        }
-      }
-      if(pathname==='/api/join-meeting'){
-        try{
-          return send(200,await oneClickJoinMeeting({url:data.url,port:boundPort}))
-        }catch(e){
-          return send(500,{error:e.message||'Could not launch Google Meet.'})
-        }
-      }
-      if(pathname==='/voice/play'){
-        try{
-          return send(200,await playToDevice(data.audio,data.device))
-        }catch(e){
-          return send(500,{error:e.message||'Could not play audio to device. Run npm run build:macos or select Chrome audio output.'})
-        }
-      }
-      if(pathname==='/voice/stop'){
-        stopDevicePlayback()
-        return send(200,{ok:true})
-      }
-      if(pathname==='/project'){
-        const name=String(data.name||data.path||'').trim()
-        if(!name)return send(400,{error:'Project name required'})
-        const activeProject=await switchProject(name,activeMemory,activeBridge)
-        return send(200,{activeProject,projects:await listProjects()})
-      }
-      if(pathname==='/tutor'){
-        // Learners can start or stop the course, but only Elliot changes their level.
-        const tutor=learner?await activeMemory.setTutor({active:data.active}):data.clear?await activeMemory.clearTutor():await activeMemory.setTutor(data)
-        announceTutor(tutor)
-        return send(200,{tutor})
-      }
-      if(pathname==='/wallet'){
-        if(data.disconnect){
-          await activeMemory.setPrefs({wallet:null,ownedIds:[]})
-          let snap=await activeMemory.snapshot()
-          if(!BUNDLED_IDS.has(snap.characterId)&&!(await findGlbPath(snap.characterId))){
-            snap=await activeMemory.setPrefs({characterId:DEFAULT_MEEBIT_ID})
-          }
-          const chars=await listAuthorizedCharacters(snap)
-          return send(200,{wallet:null,characters:chars})
-        }
-        const addr=validAddress(data.address)
-        if(!addr)return send(400,{error:'Enter a valid 0x Ethereum address.'})
-        await activeMemory.setPrefs({wallet:addr,ownedIds:[]})
-        const snap=await activeMemory.snapshot()
-        const chars=await listAuthorizedCharacters(snap)
-        return send(200,{wallet:addr,characters:chars})
-      }
-      if(pathname==='/meebit/use'){
-        const snap=await activeMemory.snapshot()
-        const auth=await authorizeMeebit(data.id,{wallet:snap.wallet,ownedIds:snap.ownedIds})
-        if(!auth.ok)return send(auth.status,{error:auth.error})
-        const glbPath=await findGlbPath(auth.id)
-        if(!glbPath){
-          return send(404,{error:`GLB for Meebit #${auth.id} is not available locally. Drop ${padId(auth.id)}.glb into assets/ or set MEEBIT_ASSETS_DIR.`})
-        }
-        const nextOwned=(BUNDLED_IDS.has(auth.id)||auth.source==='local')?snap.ownedIds:[...(snap.ownedIds||[]),auth.id]
-        const updated=await activeMemory.setPrefs({characterId:auth.id,ownedIds:nextOwned})
-        const [character,chars]=await Promise.all([getCharacter(auth.id),listAuthorizedCharacters(updated)])
-        broadcast({type:'memory',memory:updated,characters:chars})
-        return send(200,{ok:true,source:auth.source,character,characters:chars})
-      }
-      if(pathname==='/memory'){
-        if(typeof data.text==='string')await activeMemory.addMemory(data.text,data.brain||'user')
-        if(data.bellRule)await activeMemory.setBellRule(data.bellRule)
-        const prefs={...data}
-        if(prefs.characterId!==undefined){
-          const cur=await activeMemory.snapshot()
-          const auth=await authorizeMeebit(prefs.characterId,{wallet:cur.wallet,ownedIds:cur.ownedIds})
-          if(!auth.ok)return send(auth.status,{error:auth.error})
-          prefs.characterId=auth.id
-        }
-        if(prefs.characterId!==undefined||prefs.voice!==undefined||prefs.bargeIn!==undefined||prefs.brain!==undefined||prefs.project!==undefined){
-          await activeMemory.setPrefs(prefs)
-        }
-        const snap=await activeMemory.snapshot()
-        broadcast({type:'memory',memory:snap})
-        return send(200,snap)
-      }
-      if(pathname==='/watch'){
-        try{
-          const snap=await activeMemory.snapshot()
-          const proj=await inspectProject(data.project||snap.project)
-          const created=activeWatchers.create({
-            name:data.name,
-            command:data.command,
-            intervalSeconds:data.intervalSeconds||0,
-            cwd:proj.path,
-            project:proj.name
-          })
-          return send(201,{watcher:created,watchers:activeWatchers.list()})
-        }catch(e){return send(422,{error:e.message})}
-      }
-      const rerunMatch=pathname.match(/^\/watch\/([a-zA-Z0-9-]+)\/run$/)
-      if(rerunMatch){
-        const updated=activeWatchers.runNow(rerunMatch[1])
-        if(!updated)return send(404,{error:'Watcher not found or already running'})
-        return send(200,{watcher:updated,watchers:activeWatchers.list()})
-      }
-      if(pathname==='/event'){
-        const type=String(data.type||'alert').slice(0,40)
-        if(type==='bell'){
-          if(viewers.size!==1)return send(409,{error:'Open exactly one stage'})
-          const id=crypto.randomUUID()
-          for(const v of viewers)v.write('data: '+JSON.stringify({id,plan:{event:'bell'}})+'\n\n')
-          return send(202,{id})
-        }
-        const alert={
-          type,
-          severity:['error','warning','success','info'].includes(data.severity)?data.severity:'info',
-          name:String(data.title||data.name||'External event').slice(0,80),
-          summary:String(data.summary||data.detail||'').slice(0,260),
-          detail:String(data.detail||data.summary||'').slice(0,6000),
-          spoken:String(data.spoken||data.summary||data.title||'Something just happened.').slice(0,240)
-        }
-        broadcast({type:'alert',alert})
-        return send(202,{ok:true,alert})
-      }
-      if(pathname==='/act'){
-        const candidate=data?.event==='bell'?data:{onBell:false,...data}
-        if(!valid(candidate)&&candidate?.event!=='bell')return send(422,{error:'Unknown move'})
-        if(viewers.size!==1)return send(409,{error:'Open exactly one stage'})
-        const safePlan=candidate?.event==='bell'?candidate:{...candidate,visual:candidate.visual!==undefined?normalizeVisual(candidate.visual):undefined}
-        const id=crypto.randomUUID()
-        for(const v of viewers)v.write('data: '+JSON.stringify({id,plan:safePlan})+'\n\n')
-        return send(202,{id})
-      }
-      if(pathname==='/voice'&&typeof data.line==='string'&&data.line.trim()&&data.line.length<=240){
-        if(speaking>=12)return send(429,{})
-        speaking++
-        try{
-          if(customSpeak)return send(200,await customSpeak(data.line,data.voice))
-          if(!isServerTtsAvailable()){
-            const cleanLine=data.line.trim()
-            const cues=estimateCues(cleanLine)
-            return send(200,{fallback:'browser',line:cleanLine,cues,mouthCues:cues})
-          }
-          return send(200,await voice(data.line,data.voice))
-        }catch{
-          const cleanLine=data.line.trim()
-          const cues=estimateCues(cleanLine)
-          return send(200,{fallback:'browser',line:cleanLine,cues,mouthCues:cues})
-        }finally{speaking--}
-      }
-      if(pathname==='/plan'&& typeof data.input==='string' && data.input.trim() && data.input.length<=240){
-        if(pending>=2)return send(429,{error:'Planner busy. Try again shortly.'})
-        pending++
-        try{
-          const plan=await planner(data.input.trim(),data.state)
-          if(!valid(plan))return send(422,{error:'Try walking, looking, waving, nodding, jumping, shrugging, celebrating, or switching a lamp.'})
-          return send(200,plan)
-        }catch{
-          return send(200,{
-            onBell:false,
-            moves:['shrug','speak'],
-            line:'Try asking me to wave, jump, spin, or toggle the beacon—or connect an AI brain in Setup.'
-          })
-        }finally{pending--}
+      if(pathname==='/ask'){
+        const problem=await answer(req,res,data,{visitor,address})
+        if(problem)send(problem.status,{error:problem.error,reason:problem.reason,until:problem.until})
+        return
       }
       send(404,{})
-    }catch{send(400,{})}
-  }
-  const server=http.createServer(async(req,res)=>{
-    const pathname=String(req.url).split('?')[0]
-    const visit=pathname==='/bootstrap'||pathname==='/voice'||pathname==='/transcribe'||pathname.startsWith('/brain/')
-    const learner=await learners.fromRequest(req,{visit}).catch(()=>null)
-    // Held for this request only: never saved, never logged.
-    if(learner?.access==='own')learner.apiKey=readKey(req)
-    learnerScope.run(learner,()=>handle(req,res,learner))
-  })
-  if(optional)server.on('error',error=>{
-    if(error.code!=='EADDRINUSE')throw error
-    console.warn(`Port ${port} is already in use.`)
-  })
-  server.listen(port,bindHost,()=>{
-    const addr=server.address()
-    if(addr&&typeof addr==='object'&&addr.port){
-      boundPort=addr.port
-      host=bindHost+':'+boundPort
-      origin='http://'+host
-      ;({allowedOriginSet,allowedHostSet}=buildAllowed())
+    }catch(e){
+      if(e.code!=='ENOENT'&&e.code!=='EISDIR')console.warn(req.method,String(req.url).split('?')[0].slice(0,80),e.message)
+      send(e.code==='ENOENT'||e.code==='EISDIR'?404:500,{error:'Something went wrong. Try again.'})
     }
-    console.log(origin)
   })
-  return {server,bridge:activeBridge,memory:activeMemory,close:()=>{server.close();activeBridge.closeAll()}}
+  server.headersTimeout=15000;server.requestTimeout=30000;server.maxConnections=300
+  return {server,limits,answers,articles}
 }
 
-export function createServer({port:customPort=port,optional=false,appDir=null,stateDir=null,profile=null,hooks=null,routes=null,speech=null,host='127.0.0.1',allowedOrigins=null,access=null,learners:learnerOptions=null}={}){
-  if(access)access=createAccess(access)
-  if(appDir||stateDir||profile||hooks||routes||speech||host!=='127.0.0.1'||allowedOrigins||access||learnerOptions){
-    const mem=scopedMemory(new MemoryStore(stateDir?join(stateDir,'memory.json'):undefined))
-    const learners=new Learners({...(stateDir?{dir:stateDir}:{}),...learnerOptions})
-    let customBridge
-    customBridge=createBridge({
-      memory:mem,
-      watchers,
-      getCharacter,
-      getProjectContext,
-      onProjectSwitch:name=>switchProject(name,mem,customBridge),
-      onTutorUpdate:announceTutor,
-      beforeTurn:hooks?.beforeTurn||null,
-      onReport:hooks?.onReport||null,
-      profile,
-      turnLogPath:stateDir?join(stateDir,'turns.jsonl'):null,
-      speak:speech?.speak||null
-    })
-    return serve(customPort,{optional,appDir,memory:mem,bridge:customBridge,watchers,routes,profile,speech,host,allowedOrigins,access,learners})
-  }
-  return serve(customPort,{optional})
-}
-
-if(isMain){
-  serve(port,{access:accessFromEnv()})
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  loadEnv()
+  const port=Number(process.env.ELI5_PORT||8805)
+  const {server}=createServer()
+  server.listen(port,'127.0.0.1',()=>console.log(`eli5 ${VERSION} on http://127.0.0.1:${port}`+(process.env.PUBLIC_ORIGIN?` and ${process.env.PUBLIC_ORIGIN}`:'')))
+  warmVoice()
+  for(const s of ['SIGINT','SIGTERM'])process.once(s,()=>{closeVoice();process.exit(0)})
 }

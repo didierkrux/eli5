@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>eli5 · Vitalik’s articles, explained simply</title>
+<meta name="description" content="Put eli5 in front of vitalik.eth.limo and get the simple version, with pictures.">
+<style>body{background:#FFDB6E;color:#23204A;font:600 20px/1.5 ui-rounded,system-ui,sans-serif;display:grid;place-content:center;min-height:90vh;text-align:center}a{color:inherit}</style>
+<p>Taking you to <a href="https://eli5.meebits.studio/">eli5.meebits.studio</a>…</p>
+<script>
+// Every address on this site lands here (see _redirects), so new articles work without publishing again.
+const article = /^\/general\/\d{4}\/\d{2}\/\d{2}\/[\w.-]+\.html$/.test(location.pathname)
+const to = 'https://eli5.meebits.studio' + (article ? location.pathname : '/')
+document.querySelector('a').href = to
+location.replace(to)
+</script>

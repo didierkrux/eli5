@@ -1,9 +1,9 @@
-import {createMouth,cueOpenness,playChime} from './mouth.js'
+import {createMouth,cueOpenness} from './mouth.js'
 import * as T from './vendor/three/build/three.module.min.js'
 import {GLTFLoader} from './vendor/three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from './vendor/three/addons/libs/meshopt_decoder.module.js'
 import {bodyType,buildClips} from './runtime/retarget.js'
-import {t} from './i18n.js'
+const t=text=>text
 import {places} from './actions.js'
 
 const V=T.Vector3
@@ -461,7 +461,7 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
 
   function setDeskDisplay(next){
     deskMeta={...deskMeta,...next}
-    drawScreen()
+    if(props)drawScreen()
   }
 
   const actor=new T.Group()
@@ -852,7 +852,6 @@ export async function stage(canvas, tap, initialProfile=null, {props=true,framin
           const nextOn=job.endsWith('On')
           if(state[side]!==nextOn){
             state[side]=nextOn;lamps[side]?.set(nextOn)
-            if(nextOn)playChime('beacon')
           }
         }
         if(t>.78){face('viewer');phase='return'}

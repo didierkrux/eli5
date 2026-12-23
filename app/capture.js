@@ -26,4 +26,4 @@ class Capture extends AudioWorkletProcessor {
     return true
   }
 }
-registerProcessor('meebit-mic',Capture)
+registerProcessor('eli5-mic',Capture)

@@ -17,6 +17,3 @@ dist/
 *.mov
 *.pem
 *.key
-
-# NOTE: assets/ is intentionally NOT ignored so the 4 bundled compressed
-# Meebit GLBs (~2.0 MB total) ship directly in the repository with zero CDN fetches.
