@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {decodePng,makeCard} from '../card.mjs'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import {mkdtempSync,readFileSync} from 'node:fs'
@@ -174,7 +175,27 @@ test('the ENS page sends every address on, without a list of articles',()=>{
   assert.equal(go('/learn/gas'),'https://eli5.meebits.studio/learn/gas')
   assert.equal(go('/a','?b=1','#c'),'https://eli5.meebits.studio/a?b=1#c')
   for(const p of ['/','//evil.com','/x//evil.com','/@evil.com','/.evil.com'])assert.equal(new URL(go(p)).host,'eli5.meebits.studio',p)
-  assert.equal(readFileSync(new URL('../ens/site/_redirects',import.meta.url),'utf8').trim(),'/* /index.html 200')
+  assert.equal(readFileSync(new URL('../ens/site/_redirects',import.meta.url),'utf8').trim(),'/* https://eli5.meebits.studio/:splat 302')
+})
+
+test('a shared link shows a card with the title of its article or topic',()=>serve(async({call})=>{
+  const card=async p=>(await call('GET',p)).text.match(/og:image" content="([^"]+)"/)[1]
+  const article='https://eli5.test/card'+PATH.replace('.html','.png')
+  assert.equal(await card('/https://vitalik.eth.limo'+PATH),article)
+  assert.equal(await card('/learn/gas'),'https://eli5.test/card/learn/gas.png')
+  for(const p of ['/','/articles','/https://example.com/a'])assert.equal(await card(p),'https://eli5.test/icons/social-card.png',p)
+  for(const p of [new URL(article).pathname,'/card/learn/gas.png']){const r=await call('GET',p);assert.equal(r.status,200,p);assert.equal(r.headers['content-type'],'image/png')}
+  for(const p of ['/card/general/2020/01/01/none.png','/card/learn/nothing.png','/card/learn/../../server.png','/card/base.png'])assert.equal((await call('GET',p)).status,404,p)
+}))
+test('a card is a real 1200 × 630 picture, whatever the title',async()=>{
+  const seen=new Set()
+  for(const title of ['On Collusion','What AI math is like: a look into the sub-n-log-n multiplication algorithm','Žižek’s 数学 notes','数学','word '.repeat(90),'x'.repeat(300)]){
+    const png=decodePng(await makeCard({title,label:'Vitalik’s article'}))
+    assert.deepEqual([png.width,png.height,png.channels],[1200,630,3]);seen.add(png.data.toString('latin1'))
+    // Nothing is written outside the bubble: the strip under it stays yellow.
+    for(let x=60;x<700;x+=7)assert.deepEqual([...png.data.subarray((590*1200+x)*3,(590*1200+x)*3+3)],[255,219,110])
+  }
+  assert.equal(seen.size,6)
 })
 
 test('a link to a page that does not exist opens eli5, never an error or another site',()=>serve(async({call})=>{

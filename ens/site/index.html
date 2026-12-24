@@ -11,8 +11,9 @@
 <style>body{background:#FFDB6E;color:#23204A;font:600 20px/1.5 ui-rounded,system-ui,sans-serif;display:grid;place-content:center;min-height:90vh;text-align:center}a{color:inherit}</style>
 <p>Taking you to <a href="https://eli5.meebits.studio/">eli5.meebits.studio</a>…</p>
 <script>
-// Every address on this site lands here (see _redirects) and goes on to the same address on eli5, which decides
-// what to show. So this page is published once: new articles and new kinds of page work without touching it.
+// _redirects sends every address on to the same one on eli5, which decides what to show and which picture a shared
+// link gets. This page is only for the front page, and for gateways that do not follow _redirects.
+// Both are published once: new articles and new kinds of page work without touching them.
 const to = 'https://eli5.meebits.studio' + location.pathname + location.search + location.hash
 document.querySelector('a').href = to
 location.replace(to)

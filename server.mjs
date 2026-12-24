@@ -10,6 +10,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {Articles,SITE} from './articles.mjs'
 import {Answers,replay} from './answers.mjs'
 import {askClaude} from './brain.mjs'
+import {makeCard} from './card.mjs'
 import {Limits} from './limits.mjs'
 import {Pages,normalizeUrl} from './pages.mjs'
 import {canListen,MAX_CLIP,transcribe} from './listen.mjs'
@@ -28,6 +29,8 @@ const CSP="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src '
 // An article anywhere: eli5's own address followed by the article's address. Proxies may turn // into /.
 const PAGE_PATH=/^\/https?:\/{1,2}[^/]/i
 const VITALIK=new Set(['vitalik.eth.limo','vitalik.eth.link','vitalik.ca','www.vitalik.ca'])
+// The picture shown with a shared link: one for every article by Vitalik and every topic.
+const CARD_PATH=/^\/card(\/(?:general|learn)\/[\w./-]+)\.png$/
 const LEARN_PATH=/^\/learn\/([a-z0-9]{2,20})$/
 const PAGES={'/':null,'/articles':'Vitalik’s articles, explained simply','/progress':'My progress','/share':null,'/ask':null}
 // Pictures for every emoji, the same on every device (Fluent Emoji, see NOTICE).
@@ -68,7 +71,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
   answers??=new Answers({file:join(stateDir,'answers.json'),version:createHash('sha1').update(instructions(LEVELS[0])+LEVELS.map(l=>l.how).join()).digest('hex').slice(0,12)})
   const key=cookieKey(stateDir)
   const mac=text=>createHmac('sha256',key).update(text).digest('base64url').slice(0,24)
-  const files=new Map(), told=new Map()
+  const files=new Map(), told=new Map(), cards=new Map()
   // Which article an address means: one of Vitalik's by its path, or any public page by its full address.
   function readRef(text){
     if(typeof text!=='string'||text.length>2000)return null
@@ -258,6 +261,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
           const own=article||outside||learn||PAGES[pathname]
           if(remote)res.setHeader('Strict-Transport-Security','max-age=31536000')
           return await sendFile(req,res,join(APP,'index.html'),{id:own?address:'',origin:origin||here,url:(origin||here)+(own?address:'/'),robots:outside?'noindex':'index,follow',
+            card:article?`/card${article.path.slice(0,-5)}.png`:learn?`/card/learn/${learn.id}.png`:'/icons/social-card.png',
             title:article?`${article.title}, explained simply`:outside?`An article from ${outside}, explained simply · eli5`:learn?`${learn.question} Explained simply · eli5`:PAGES[pathname]?`${PAGES[pathname]} · eli5`:'eli5 · Ethereum, explained like I’m 5',
             about:article?`Eli explains Vitalik’s article “${article.title}” with pictures and everyday comparisons, at your level.`:outside?`Eli explains this article from ${outside} with pictures and everyday comparisons, at your level.`:learn?`${learn.question} Eli explains it with a picture and an everyday comparison, at your level.`:'Explain like I’m 5: ask Eli anything about Ethereum, or paste the link of any article. He explains it with pictures, at your level.'})
         }
@@ -267,6 +271,20 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
           if(!svg)return send(404,{})
           res.writeHead(200,{'Content-Type':'image/svg+xml','Cache-Control':'public, max-age=31536000, immutable'})
           return res.end(svg)
+        }
+        const wanted=pathname.match(CARD_PATH)?.[1]
+        if(wanted){
+          const topic=TOPICS.find(t=>'/learn/'+t.id===wanted), article=topic?null:(await articles.all().catch(()=>[])).find(a=>a.path===wanted+'.html')
+          if(!topic&&!article)return send(404,{})
+          const title=topic?topic.question:article.title, slot=wanted+'|'+title
+          if(!cards.has(slot)){
+            if(cards.size>=60)cards.delete(cards.keys().next().value)
+            const card=makeCard({title,label:topic?'Ethereum, in simple terms':'Vitalik’s article, in simple terms'})
+            cards.set(slot,card);card.catch(()=>cards.delete(slot))
+          }
+          const png=await cards.get(slot)
+          res.writeHead(200,{'Content-Type':'image/png','Content-Length':png.length,'Cache-Control':'public, max-age=86400'})
+          return res.end(req.method==='HEAD'?undefined:png)
         }
         if(pathname==='/boot'){
           const set=[]
