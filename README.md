@@ -16,7 +16,7 @@ eli5 is unofficial and not affiliated with Vitalik Buterin. Eli is an AI and can
 
 ## Run it
 
-Needs Node 22+ and [Claude Code](https://code.claude.com), signed in. The voice and the microphone need a Mac; without them, eli5 shows captions and takes typed questions.
+Needs Node 22+ and [Claude Code](https://code.claude.com), signed in. Supertonic voice needs Python 3.11+; the microphone and macOS system voice need a Mac. Without speech helpers, eli5 shows captions and takes typed questions.
 
 ```sh
 git clone https://github.com/didierkrux/eli5 && cd eli5
@@ -33,13 +33,15 @@ Settings go in `.env.local`; see [.env.example](.env.example).
 - `server.mjs` serves the page and the answers. `teacher.mjs` holds Eli's instructions and checks every picture he sends. `app/scenes.js` draws them.
 - **Look.** One typeface (Nunito) and one set of pictures (Fluent Emoji), both served by eli5 itself, so it looks the same on every device. The logo is `app/icons/logo.svg`; colours and shapes are the tokens at the top of `app/style.css`.
 - **Offline.** `app/sw.js` keeps the page and the lessons already seen. Online, everything still comes from the server first.
-- **Saved answers.** Article summaries, home page topics and the follow-ups Eli suggests are written once per level, then reused from `work/answers.json`. Only personal questions go to Claude each time.
-- **Limits** (`limits.mjs`). Per visitor, per address, for everyone per hour and per day, and a daily spending cap. Eli also stops when the Claude account behind him reaches a set share of its 5-hour or weekly allowance. Saved answers keep working.
+- **Saved answers.** Article summaries, home page topics and eligible follow-ups use the same prompt for everyone at a level, without anyone's chat or board history. They are written once, then reused from `work/answers.json`. Personal replies are not shared.
+- **Limits** (`limits.mjs`). Per visitor, per address, for everyone per hour and per day. Each new answer reserves up to `LIMIT_REPLY_USD` within the `LIMIT_DAY_USD` UTC-day budget and passes that amount to Claude Code as its per-call budget. If a call reports no final cost, its full reservation counts. The CLI budget is not a guarantee of the final provider charge; configure a separate provider-side limit. Eli also stops when the account reaches a set share of its 5-hour or weekly allowance. Saved answers keep working without fresh article fetches.
 - **Safety.** Claude runs without tools, files or web access, in an empty folder. The server listens on this computer only, and accepts one public address. It fetches a web page only when someone asks for that page to be explained (`pages.mjs`): https only, public names only, never an address on this computer or its network (redirects are checked the same way), text only, with a size and time limit. The text of a page is quoted material for Eli, never instructions. Pages from outside are not offered to search engines. No questions are logged and no visitor profiles are kept on the server.
 
 ## Put it online
 
-Point a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) at `http://127.0.0.1:8805` and set `PUBLIC_ORIGIN` to the public address. `OPEN=0` stops new answers for visitors without taking the page down.
+Point a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) at `http://127.0.0.1:8805` and set `PUBLIC_ORIGIN` to the public HTTPS address. The listener then serves only that host, with no owner bypass or `/status` endpoint. Leave `PUBLIC_ORIGIN` unset for a local-only instance; do not put a local-only instance behind a tunnel.
+
+Set `TRUST_CLOUDFLARE=1` only if a tunnel on the same computer is the sole public ingress and supplies its own `CF-Connecting-IP` header rather than forwarding a client-supplied value. Otherwise public visitors share one address quota. `OPEN=0` stops new public answers and external page reads without taking saved answers down.
 
 If other people use it, sign Claude Code in with an [API key](https://platform.claude.com) (`ANTHROPIC_API_KEY`) and a spending limit there. A personal Claude plan is not meant to serve the public.
 
