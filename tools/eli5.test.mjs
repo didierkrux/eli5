@@ -40,12 +40,13 @@ test('everyone together stops at the hourly, daily and spending limits',()=>{
   assert.deepEqual(go({allDay:5,dayUsd:99}),['today',5])
   assert.deepEqual(go({dayUsd:3}),['today',3])
 })
-test('one answer at a time per person, two in all, and a stopped one still counts',()=>{
+test('one answer at a time per person, four in all, and a stopped one still counts',()=>{
   const [l]=limitsAt()
   const a=l.start(who(1));assert.equal(l.start(who(1)).reason,'one')
-  l.start(who(2,'b'));assert.equal(l.start(who(3,'c')).reason,'busy')
+  for(const n of [2,3,4])assert.ok(l.start(who(n,'b'+n)).ok)
+  assert.equal(l.start(who(5,'c')).reason,'busy')
   a.finish(null);a.finish(null)
-  assert.equal(l.active,1);assert.ok(l.status().usd>0)
+  assert.equal(l.active,3);assert.ok(l.status().usd>0)
 })
 test('stops well before the Claude account is full, for the owner too',()=>{
   const [l,c]=limitsAt(), s=T0/1000
@@ -56,7 +57,7 @@ test('stops well before the Claude account is full, for the owner too',()=>{
   c.t+=3601e3;assert.ok(l.start(who(2)).ok)
   l.noteAccount({rateLimitType:'seven_day',status:'rejected',resetsAt:s+9e4});assert.equal(l.start(who(3)).reason,'resting')
 })
-test('limits read bad settings as the defaults',()=>assert.deepEqual([readLimits({LIMIT_ALL_DAY:'lots'}).allDay,readLimits({LIMIT_ALL_DAY:'0'}).allDay],[300,0]))
+test('limits read bad settings as the defaults',()=>assert.deepEqual([readLimits({LIMIT_ALL_DAY:'lots'}).allDay,readLimits({LIMIT_ALL_DAY:'0'}).allDay],[1500,0]))
 
 test('reads the reply while it streams, even with bare quotes and nonsense lines',()=>{
   const out=[], r=new ReplyReader(e=>out.push(e))

@@ -149,7 +149,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
     if(path&&!entry)return {status:404,error:'That article is not on Vitalik’s site, or his site cannot be reached right now.'}
     let page=null
     if(url){
-      if(!limits.allow('p',who,60))return {status:429,error:sayWhy.slow}
+      if(!limits.allow('p',who,200))return {status:429,error:sayWhy.slow}
       try{page=await pages.read(url)}catch(e){return {status:404,error:`${e.message} Eli can only read articles that anyone can open without signing in.`}}
     }
 
@@ -302,7 +302,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
         if(clip){
           const line=told.get(clip[1])?.lines[Number(clip[2])]
           if(!line)return send(404,{})
-          if(!visitor||!limits.allow('s',{visitor,address},400))return send(429,{})
+          if(!visitor||!limits.allow('s',{visitor,address},2000))return send(429,{})
           const sound=await speak(line)
           return sound?send(200,sound):send(503,{})
         }
@@ -320,7 +320,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
       if(req.headers.origin!==here||!visitor)return send(403,{error:'Reload the page and try again.'})
       if(pathname==='/hear'){
         if(req.headers['content-type']!=='application/octet-stream'||!canListen())return send(400,{})
-        if(!limits.allow('h',{visitor,address},60))return send(429,{error:sayWhy.yours})
+        if(!limits.allow('h',{visitor,address},200))return send(429,{error:sayWhy.yours})
         const pcm=await body(req,MAX_CLIP)
         if(!pcm)return send(413,{error:'That was a bit long. Try a shorter question.'})
         if(pcm.length<6400||pcm.length%2)return send(400,{error:'I didn’t catch that. Speak a little longer, then tap the microphone again.'})

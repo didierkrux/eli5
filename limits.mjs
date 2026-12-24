@@ -5,15 +5,15 @@ import {dirname} from 'node:path'
 
 const number=(value,fallback)=>{const n=Number(value);return value!==undefined&&value!==''&&Number.isFinite(n)&&n>=0?n:fallback}
 export const readLimits=(env=process.env)=>({
-  visitorDay:number(env.LIMIT_VISITOR_DAY,20),
-  visitor10Min:number(env.LIMIT_VISITOR_10MIN,6),
-  addressDay:number(env.LIMIT_ADDRESS_DAY,60),
-  allHour:number(env.LIMIT_ALL_HOUR,60),
-  allDay:number(env.LIMIT_ALL_DAY,300),
-  dayUsd:number(env.LIMIT_DAY_USD,8),
+  visitorDay:number(env.LIMIT_VISITOR_DAY,100),
+  visitor10Min:number(env.LIMIT_VISITOR_10MIN,20),
+  addressDay:number(env.LIMIT_ADDRESS_DAY,300),
+  allHour:number(env.LIMIT_ALL_HOUR,300),
+  allDay:number(env.LIMIT_ALL_DAY,1500),
+  dayUsd:number(env.LIMIT_DAY_USD,40),
   account5h:number(env.ACCOUNT_5H_MAX,.5),
   accountWeek:number(env.ACCOUNT_WEEK_MAX,.6),
-  atOnce:2
+  atOnce:4
 })
 // What a reply is assumed to cost when it was stopped before Claude reported it.
 const UNKNOWN_USD=.05
