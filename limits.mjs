@@ -11,12 +11,12 @@ export const readLimits=(env=process.env)=>({
   allHour:number(env.LIMIT_ALL_HOUR,60),
   allDay:number(env.LIMIT_ALL_DAY,300),
   dayUsd:number(env.LIMIT_DAY_USD,8),
+  replyUsd:number(env.LIMIT_REPLY_USD,.25),
   account5h:number(env.ACCOUNT_5H_MAX,.5),
   accountWeek:number(env.ACCOUNT_WEEK_MAX,.6),
   atOnce:2
 })
-// What a reply is assumed to cost when it was stopped before Claude reported it.
-const UNKNOWN_USD=.05
+const MICROS=1e6
 const TEN_MIN=600e3, HOUR=3600e3
 const WINDOWS={five_hour:'account5h',seven_day:'accountWeek'}
 
@@ -69,9 +69,11 @@ export class Limits {
     const full=this.accountFull()
     if(full)return no('resting',full)
     const midnight=Date.parse(d.day)+24*HOUR
-    if(d.usd>=l.dayUsd||d.turns>=l.allDay)return no('today',midnight)
+    const spent=Math.round(d.usd*MICROS)
+    const reserved=Math.min(Math.floor(l.replyUsd*MICROS),Math.floor(l.dayUsd*MICROS)-spent)
+    if(reserved<=0||d.turns>=l.allDay)return no('today',midnight)
     this.recent=this.recent.filter(r=>t-r.at<HOUR)
-    if(this.recent.length>=l.allHour)return no('hour',this.recent[0].at+HOUR)
+    if(this.recent.length>=l.allHour)return no('hour',(this.recent[0]?.at??t)+HOUR)
     const v=this.name('v',visitor), a=this.name('a',address)
     if(!owner){
       if((d.who[v]||0)>=l.visitorDay||(d.who[a]||0)>=l.addressDay)return no('yours',midnight)
@@ -83,13 +85,17 @@ export class Limits {
     this.active++;this.busy.add(v)
     this.recent.push({at:t,v})
     d.turns++;d.who[v]=(d.who[v]||0)+1;d.who[a]=(d.who[a]||0)+1
+    d.usd=(spent+reserved)/MICROS
     this.save()
     let open=true
-    return {ok:true,left:owner?null:Math.max(0,l.visitorDay-d.who[v]),finish:usd=>{
+    return {ok:true,budgetUsd:reserved/MICROS,left:owner?null:Math.max(0,l.visitorDay-d.who[v]),finish:usd=>{
       if(!open)return
       open=false;this.active--;this.busy.delete(v)
-      this.today().usd+=Number.isFinite(usd)?usd:UNKNOWN_USD
-      this.save()
+      const today=this.today()
+      if(today===d&&Number.isFinite(usd)&&usd>=0){
+        d.usd=(Math.round(d.usd*MICROS)-reserved+Math.round(usd*MICROS))/MICROS
+        this.save()
+      }
     }}
   }
   // Cheap requests (voice, microphone) only cost computer time, so they get a simple daily cap.

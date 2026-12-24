@@ -5,12 +5,13 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {readFile,stat} from 'node:fs/promises'
 import {gzip} from 'node:zlib'
 import {promisify} from 'node:util'
+import {isIP} from 'node:net'
 import {extname,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {Articles,SITE} from './articles.mjs'
 import {Answers,replay} from './answers.mjs'
 import {askClaude} from './brain.mjs'
-import {Limits} from './limits.mjs'
+import {Limits,readLimits} from './limits.mjs'
 import {Pages,normalizeUrl} from './pages.mjs'
 import {canListen,MAX_CLIP,transcribe} from './listen.mjs'
 import {closeVoice,hasVoice,speak,warmVoice} from './speech.mjs'
@@ -37,6 +38,7 @@ const emojiSvg=hex=>{
   return Object.hasOwn(emoji,hex)?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${emoji[hex]}</svg>`:null
 }
 const LOOPBACK=/^(?:127\.0\.0\.1|localhost)(?::\d+)?$/
+const LOCAL_PEERS=new Set(['127.0.0.1','::1','::ffff:127.0.0.1'])
 const YEAR=365*24*3600
 
 export function loadEnv(file=join(ROOT,'.env.local'),env=process.env){
@@ -57,15 +59,15 @@ function cookieKey(dir){
   return key
 }
 
-export const isRemote=req=>!LOOPBACK.test(req.headers.host||'')||['forwarded','x-forwarded-for','x-real-ip','cf-connecting-ip'].some(h=>req.headers[h]!==undefined)
-
 export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=askClaude,articles=new Articles(),pages=new Pages(),limits=null,answers=null}={}){
-  let origin=null
-  try{const u=new URL(env.PUBLIC_ORIGIN||'');if(u.protocol==='https:')origin=u.origin}catch{}
+  const publicUrl=env.PUBLIC_ORIGIN?new URL(env.PUBLIC_ORIGIN):null
+  if(publicUrl&&publicUrl.protocol!=='https:')throw new Error('PUBLIC_ORIGIN must use HTTPS.')
+  const origin=publicUrl?.origin??null, remote=!!origin
+  const trustCloudflare=String(env.TRUST_CLOUDFLARE??'0')==='1'
   const open=String(env.OPEN??'1')!=='0'
-  limits??=new Limits({file:join(stateDir,'usage.json')})
+  limits??=new Limits({file:join(stateDir,'usage.json'),limits:readLimits(env)})
   // New instructions make new answers.
-  answers??=new Answers({file:join(stateDir,'answers.json'),version:createHash('sha1').update(instructions(LEVELS[0])+LEVELS.map(l=>l.how).join()).digest('hex').slice(0,12)})
+  answers??=new Answers({file:join(stateDir,'answers.json'),version:createHash('sha1').update('shared-context-v2\n'+instructions(LEVELS[0])+LEVELS.map(l=>l.how).join()).digest('hex').slice(0,12)})
   const key=cookieKey(stateDir)
   const mac=text=>createHmac('sha256',key).update(text).digest('base64url').slice(0,24)
   const files=new Map(), told=new Map()
@@ -124,9 +126,10 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
   }
 
   // One answer. Saved ones are free; the rest are booked with the limits first.
-  async function answer(req,res,data,who){
-    const remote=isRemote(req), level=levelById(data.level), tune=Object.hasOwn(TUNES,data.tune||'')?data.tune:null
+  async function answer(res,data,who){
+    const level=levelById(data.level)
     const topic=TOPICS.find(t=>t.id===data.topic)||null
+    const tune=!topic&&Object.hasOwn(TUNES,data.tune||'')?data.tune:null
     let question=topic?topic.question:clean(data.question,500)
     // A question that is nothing but a link asks for that page to be explained.
     const linked=!topic&&!tune&&/^https?:\/\/\S+$/i.test(question)?readRef(question):null
@@ -142,43 +145,46 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
       if(found?.match&&found.match.path!==path){path=found.match.path;url=null;history.length=0;if(/^\s*(?:explain|summari[sz]e|what(?:’s|'s| is)|tell me)\b/i.test(question)||question.includes('/general/'))question=''}
       else if(!path&&!url)close=found?.close||[]
     }
-    const entry=path?(await articles.all().catch(()=>[])).find(a=>a.path===path):null
-    if(path&&!entry)return {status:404,error:'That article is not on Vitalik’s site, or his site cannot be reached right now.'}
-    let page=null
-    if(url){
-      if(!limits.allow('p',who,60))return {status:429,error:sayWhy.slow}
-      try{page=await pages.read(url)}catch(e){return {status:404,error:`${e.message} Eli can only read articles that anyone can open without signing in.`}}
-    }
-
     // Home page questions, article summaries, and the follow-ups that a saved answer suggested.
-    const base=topic?`${level.id}|topic|${topic.id}`:path&&!question&&!tune?`${level.id}|article|${path}`:page&&!question&&!tune?`${level.id}|page|${url}`:null
+    const base=topic?`${level.id}|topic|${topic.id}`:path&&!question&&!tune?`${level.id}|article|${path}`:url&&!question&&!tune?`${level.id}|page|${url}`:null
     let saveAs=base
+    let sharedHistory=[]
     if(!saveAs&&!tune&&question&&typeof data.from==='string'){
       const parent=answers.get(data.from)
-      if(parent&&data.from.startsWith(level.id+'|')&&parent.next.includes(question)&&data.from.split('>').length<4&&!close.length)saveAs=data.from+'>'+createHash('sha1').update(question).digest('base64url').slice(0,10)
+      const address=path?'/'+SITE+path:url?'/'+url:null
+      if(parent&&(parent.source?.address??null)===address&&data.from.startsWith(level.id+'|')&&parent.next.includes(question)&&data.from.split('>').length<4&&!close.length){
+        saveAs=data.from+'>'+createHash('sha1').update(question).digest('base64url').slice(0,10)
+        sharedHistory=[{q:parent.question,a:clean(parent.beats.map(b=>b.say).join(' '),1200)}]
+      }
     }
     const kept=saveAs&&answers.get(saveAs)
     const making=saveAs&&!kept?answers.making.get(saveAs):null
     let booking=null
     if(!kept&&!making){
       if(remote&&!open)return {status:503,error:'Eli is having a break. Please come back later.'}
+      if(url&&!limits.allow('p',who,60))return {status:429,error:sayWhy.slow}
       booking=limits.start({...who,owner:!remote})
       if(!booking.ok)return {status:429,error:sayWhy[booking.reason],reason:booking.reason,until:booking.until}
     }
 
     const turn=randomUUID(), lines=[]
-    told.set(turn,{lines,at:Date.now()})
-    while(told.size>400)told.delete(told.keys().next().value)
-    res.writeHead(200,{'Content-Type':'application/x-ndjson','X-Accel-Buffering':'no'})
     const send=o=>{if(!res.writableEnded&&!res.destroyed)res.write(JSON.stringify(o)+'\n')}
+    const begin=source=>{
+      told.set(turn,{lines,at:Date.now()})
+      while(told.size>400)told.delete(told.keys().next().value)
+      res.writeHead(200,{'Content-Type':'application/x-ndjson','X-Accel-Buffering':'no'})
+      send({type:'start',article:source,left:booking?.left??null})
+    }
     const emit=o=>{if(o.type==='beat'){send({...o,voice:`/voice/${turn}/${lines.length}`});lines.push(o.say)}else send(o)}
     const finish=a=>{send({type:'end',concept:a.concept,next:a.next,key:saveAs||null});res.end()}
-    send({type:'start',article:entry?{path,address:'/'+SITE+path,title:entry.title,date:entry.date,url:SITE+path}:page?{path:'/'+url,address:'/'+url,title:page.title,date:null,url,host:page.host}:null,left:booking?.left??null})
-
-    if(kept){replay(kept,emit);return finish(kept),null}
+    if(kept){begin(kept.source);replay(kept,emit);return finish(kept),null}
     if(making){
       // Someone else asked for the same thing a moment ago: share that answer.
-      try{const a=await making;replay(a,emit);finish(a)}catch{send({type:'error',error:'Eli lost his train of thought. Try again.'});res.end()}
+      try{
+        const {answer:a,problem}=await making
+        if(problem)return problem
+        begin(a.source);replay(a,emit);finish(a)
+      }catch{return {status:502,error:'Eli lost his train of thought. Try again.'}}
       return null
     }
 
@@ -193,31 +199,50 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
       promise.catch(()=>{})
       answers.making.set(makingKey,promise)
     }
-    let usd=null
+    const fail=(status,error)=>{const problem={status,error};settle?.resolve({problem});return problem}
+    let usd=0
     try{
-      const article=path?await articles.read(path):page
+      let article=null, source=null
+      if(path){
+        const entry=(await articles.all().catch(()=>[])).find(a=>a.path===path)
+        if(!entry)return fail(404,'That article is not on Vitalik’s site, or his site cannot be reached right now.')
+        source={path,address:'/'+SITE+path,title:entry.title,date:entry.date,url:SITE+path}
+        article=await articles.read(path)
+      }
+      if(url){
+        try{article=await pages.read(url)}catch(e){
+          if(e.code==='PAGES_BUSY')return fail(429,e.message)
+          return fail(404,`${e.message} Eli can only read articles that anyone can open without signing in.`)
+        }
+        source={path:'/'+url,address:'/'+url,title:article.title,date:null,url,host:article.host}
+      }
+      if(stop.signal.aborted)return null
+      begin(source)
       const reader=new ReplyReader(emit)
       const known=saveAs?[]:tidyMe(data).known
+      const promptQuestion=question||(article?'Explain this article to me.':'')
+      usd=null
       const reply=await ask({
         system:instructions(level,article),
-        message:buildMessage({question:question||(article?'Explain this article to me.':''),tune,history,known,board:clean(data.board,600),close}),
-        signal:stop.signal,onText:text=>reader.push(text),onAccount:info=>limits.noteAccount(info),
+        message:buildMessage({question:promptQuestion,tune,history:saveAs?sharedHistory:history,known,board:saveAs?'':clean(data.board,600),close}),
+        budgetUsd:booking.budgetUsd,signal:stop.signal,onText:text=>reader.push(text),onAccount:info=>limits.noteAccount(info),
         workDir:join(stateDir,'empty'),env
       })
       usd=reply.usd
       reader.push(reply.text,true)
       if(!reader.beats.length)throw new Error('Claude sent nothing to say.')
-      const done={scene:reader.scene,beats:reader.beats,concept:reader.end?.concept||'',next:reader.end?.next||[]}
+      const done={source,question:promptQuestion,scene:reader.scene,beats:reader.beats,concept:reader.end?.concept||'',next:reader.end?.next||[]}
       // Only complete answers with a picture are worth keeping.
       if(saveAs&&done.scene&&done.scene.kind!=='keep'&&done.beats.length>1&&done.next.length)answers.set(saveAs,done)
       else saveAs=null
-      settle?.resolve(done)
+      settle?.resolve({answer:done})
       finish(done)
     }catch(e){
       usd=e.usd??usd
       settle?.reject(e)
       if(!stop.signal.aborted)console.warn('Answer failed:',e.message)
       if(/\b(?:usage|rate|session|weekly) limit|limit reached/i.test(e.message))limits.noteAccount({rateLimitType:'five_hour',status:'rejected',resetsAt:Math.ceil(Date.now()/1000)+1800})
+      if(!res.headersSent)return {status:502,error:'Eli lost his train of thought. Try again.'}
       send({type:'error',error:'Eli lost his train of thought. Try again.'});res.end()
     }finally{
       booking.finish(usd)
@@ -237,13 +262,14 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
     res.setHeader('Content-Security-Policy',CSP);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin')
     res.setHeader('Permissions-Policy','camera=(), geolocation=(), microphone=(self)')
     try{
-      const remote=isRemote(req), host=req.headers.host||''
-      // Only this computer and the public address may talk to eli5, which also stops other sites from reaching it.
-      if(remote?!origin||host!==new URL(origin).host:!LOOPBACK.test(host))return send(403,{})
+      const host=req.headers.host||'', local=LOCAL_PEERS.has(req.socket.remoteAddress)
+      const forwarded=['forwarded','x-forwarded-for','x-real-ip','cf-connecting-ip'].some(h=>req.headers[h]!==undefined)
+      if(remote?host!==publicUrl.host:!local||!LOOPBACK.test(host)||forwarded)return send(403,{})
       const here=remote?origin:'http://'+host
       const {pathname,search}=new URL(req.url,here)
       let visitor=visitorOf(req)
-      const address=remote?String(req.headers['cf-connecting-ip']||req.headers['x-forwarded-for']||'').split(',')[0].trim()||'unknown':'local'
+      const cf=req.headers['cf-connecting-ip']
+      const address=remote?(trustCloudflare&&local&&typeof cf==='string'&&isIP(cf)?cf:'unknown'):'local'
 
       if(req.method==='GET'||req.method==='HEAD'){
         const learn=TOPICS.find(t=>t.id===pathname.match(LEARN_PATH)?.[1])
@@ -321,7 +347,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
         return send(200,{me})
       }
       if(pathname==='/ask'){
-        const problem=await answer(req,res,data,{visitor,address})
+        const problem=await answer(res,data,{visitor,address})
         if(problem)send(problem.status,{error:problem.error,reason:problem.reason,until:problem.until})
         return
       }

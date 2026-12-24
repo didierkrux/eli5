@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import {EventEmitter} from 'node:events'
 import {mkdtempSync,readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
@@ -46,6 +47,30 @@ test('one answer at a time per person, two in all, and a stopped one still count
   a.finish(null);a.finish(null)
   assert.equal(l.active,1);assert.ok(l.status().usd>0)
 })
+test('concurrent bookings reserve the remaining budget and only reported costs release it',()=>{
+  const [l]=limitsAt({dayUsd:.4,replyUsd:.3})
+  const a=l.start(who(1)), b=l.start(who(2))
+  assert.deepEqual([a.budgetUsd,b.budgetUsd,l.status().usd],[.3,.1,.4])
+  assert.equal(l.start(who(3)).reason,'today')
+  a.finish(.2);b.finish(null)
+  const c=l.start(who(3))
+  assert.equal(c.budgetUsd,.1)
+  c.finish(.15)
+  assert.equal(l.status().usd,.45)
+  assert.equal(l.start(who(4)).reason,'today')
+})
+test('a booking survives a restart and is not debited from a second day',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'eli5-budget-')), file=join(dir,'usage.json')
+  const limits={...readLimits({}),dayUsd:.25}, c={t:T0}
+  const make=()=>new Limits({file,limits,now:()=>c.t}), l=make(), a=l.start(who(1))
+  assert.equal(make().start(who(2)).reason,'today')
+  c.t+=24*3600e3
+  const b=l.start(who(2));assert.equal(b.budgetUsd,.25)
+  a.finish(.1)
+  assert.equal(l.status().usd,.25)
+  b.finish(0)
+  assert.equal(l.status().usd,0)
+})
 test('stops well before the Claude account is full, for the owner too',()=>{
   const [l,c]=limitsAt(), s=T0/1000
   l.noteAccount({unifiedWindows:{five_hour:{utilization:.49,resetsAt:s+3600,status:'allowed'},seven_day:{utilization:.2,resetsAt:s+9e4,status:'allowed'}}})
@@ -81,6 +106,10 @@ test('Claude gets no tools and none of the app settings',()=>{
   const a=claudeArgs({system:'s',env:{}});assert.equal(a[a.indexOf('--tools')+1],'');assert.ok(a.includes('--strict-mcp-config')&&a.includes('--safe-mode'))
   assert.equal(claudeEnv({PATH:'/bin',LIMIT_ALL_DAY:'1',AWS_SECRET:'x'}).AWS_SECRET,undefined)
 })
+test('Claude CLI receives the amount reserved for the call',()=>{
+  const args=claudeArgs({system:'s',env:{},budgetUsd:.15})
+  assert.equal(args[args.indexOf('--max-budget-usd')+1],'0.15')
+})
 
 test('changing a block breaks every link after it',()=>{
   const ok=chainState(['a','b','c']);assert.ok(ok.every(s=>s.fits&&!s.bad))
@@ -111,7 +140,7 @@ async function serve(fn,{env={},limits}={}){
 test('strangers reach only the page and its answers',()=>serve(async({call,cookie})=>{
   const c=await cookie()
   assert.equal((await call('GET','/status')).status,404)
-  assert.equal((await call('GET','/status',{remote:false})).status,200)
+  assert.equal((await call('GET','/status',{remote:false})).status,403)
   assert.equal((await call('GET','/',{headers:{host:'evil.test'}})).status,403)
   for(const p of ['/../server.mjs','/..%2f.env.local','/.env.local','/work/usage.json','/server.mjs','/index.html'])assert.equal((await call('GET',p)).status,404,p)
   assert.equal((await call('POST','/ask',{body:{topic:'gas'}})).status,403)
@@ -120,6 +149,24 @@ test('strangers reach only the page and its answers',()=>serve(async({call,cooki
   assert.equal((await call('POST','/ask',{body:'x'.repeat(30000),headers:{cookie:c}})).status,413)
   assert.equal((await call('GET','/voice/00000000-0000-0000-0000-000000000000/0',{headers:{cookie:c}})).status,404)
 }))
+test('only local-only instances accept direct owner requests',()=>serve(async({call})=>{
+  assert.equal((await call('GET','/status',{remote:false})).status,200)
+  assert.equal((await call('GET','/status',{remote:false,headers:{'x-forwarded-for':'1.1.1.1'}})).status,403)
+},{env:{PUBLIC_ORIGIN:''}}))
+test('only an opted-in Cloudflare ingress supplies quota addresses',async()=>{
+  const check=(env,status)=>serve(async({call,cookie,calls})=>{
+    const ask=async headers=>call('POST','/ask',{headers:{cookie:await cookie(),...headers},body:{question:'A question'}})
+    const a=await ask({'cf-connecting-ip':'1.1.1.1','x-forwarded-for':'3.3.3.3'})
+    assert.equal(a.status,200)
+    assert.equal(calls[0].budgetUsd,.25)
+    const b=await ask({'cf-connecting-ip':'2.2.2.2','x-forwarded-for':'4.4.4.4'})
+    assert.equal(b.status,status)
+    const c=await ask({'cf-connecting-ip':'1.1.1.1','x-forwarded-for':'5.5.5.5'})
+    assert.equal(c.status,429)
+  },{env,limits:limitsAt({addressDay:1})[0]})
+  await check({},429)
+  await check({TRUST_CLOUDFLARE:'1'},200)
+})
 test('article summaries are made once, even when asked for together',()=>serve(async({call,cookie,calls})=>{
   const all=await Promise.all([1,2,3].map(async()=>call('POST','/ask',{headers:{cookie:await cookie()},body:{article:PATH,level:'new'}})))
   assert.equal(calls.length,1)
@@ -133,6 +180,27 @@ test('article summaries are made once, even when asked for together',()=>serve(a
   assert.equal(calls.length,4)
   assert.equal((await call('POST','/ask',{headers:{cookie:c},body:{article:'/general/2020/01/01/none.html'}})).status,404)
 }))
+test('shared lessons ignore private context and bind follow-ups to their original source',()=>serve(async({call,cookie,calls})=>{
+  const [first,second]=await Promise.all([cookie(),cookie()])
+  const ask=(c,body)=>call('POST','/ask',{headers:{cookie:c},body:{level:'new',...body}})
+  const context={known:['private idea'],history:[{q:'private question',a:'private answer'}],board:'private board'}
+  const topic=await ask(first,{topic:'gas',tune:'deeper',...context})
+  assert.equal(calls[0].message,"Learner's message:\nWhy do I pay gas fees?")
+  await ask(second,{topic:'gas'})
+  assert.equal(calls.length,1)
+  const summary=await ask(first,{article:PATH,...context})
+  assert.doesNotMatch(calls[1].message,/private/)
+  const followUp={article:PATH,from:summary.events().at(-1).key,question:'Why is that?'}
+  const follow=await ask(first,{...followUp,...context})
+  assert.ok(follow.events().at(-1).key)
+  assert.doesNotMatch(calls[2].message,/private/)
+  assert.match(calls[2].message,/Learner: Explain this article to me\.\nEli: One\. Two\./)
+  await ask(second,followUp)
+  assert.equal(calls.length,3)
+  const unrelated=await ask(second,{...followUp,article:undefined,...context})
+  assert.equal(unrelated.events().at(-1).key,null)
+  assert.match(calls[3].message,/private question/)
+}))
 test('saved answers still work when the limit is reached or eli5 is closed',()=>serve(async({call,cookie,calls})=>{
   const c=await cookie(), ask=body=>call('POST','/ask',{headers:{cookie:c},body})
   assert.equal((await ask({topic:'gas'})).status,200)
@@ -142,6 +210,22 @@ test('saved answers still work when the limit is reached or eli5 is closed',()=>
 test('OPEN=0 stops new answers for the public only',()=>serve(async({call,cookie})=>{
   assert.equal((await call('POST','/ask',{headers:{cookie:await cookie()},body:{topic:'gas'}})).status,503)
 },{env:{OPEN:'0'}}))
+test('closed or exhausted public requests do not read external pages',async()=>{
+  const check=(opts,status)=>serve(async({call,cookie,reads})=>{
+    const r=await call('POST','/ask',{headers:{cookie:await cookie()},body:{article:'https://example.com/bread'}})
+    assert.equal(r.status,status)
+    assert.deepEqual(reads,[])
+  },opts)
+  await check({env:{OPEN:'0'}},503)
+  await check({limits:limitsAt({allHour:0})[0]},429)
+})
+test('a kept external lesson needs no outbound read after the global limit is reached',()=>serve(async({call,cookie,reads})=>{
+  const ask=async()=>call('POST','/ask',{headers:{cookie:await cookie()},body:{article:'https://example.com/bread'}})
+  const a=await ask(), b=await ask()
+  assert.equal(b.status,200)
+  assert.deepEqual(b.events()[0].article,a.events()[0].article)
+  assert.equal(reads.length,1)
+},{limits:limitsAt({allDay:1})[0]}))
 test('an article address opens with its own title; the level is remembered',()=>serve(async({call,cookie})=>{
   assert.match((await call('GET','/https://vitalik.eth.limo'+PATH)).text,/<title>Possible futures, part 1, explained simply/)
   const c=await cookie(), saved=(await call('POST','/me',{headers:{cookie:c},body:{level:'deep',known:['Gas','<b>x</b>']}})).headers['set-cookie'][0]
@@ -212,6 +296,30 @@ test('a page is never fetched from this computer or its network',async()=>{
   await assert.rejects(fetchPublic('https://mixed.example.com/',{lookup:at(['8.8.8.8','127.0.0.1']),request}),/not on the public web/)
   await assert.rejects(fetchPublic('https://gone.example.com/',{lookup:at([]),request}),/does not exist/)
   assert.equal(asked.length,0)
+})
+test('one deadline spans initial DNS, the redirect and redirected DNS',async()=>{
+  const signals=[], hosts=[]
+  const lookup=(host,{signal})=>{
+    hosts.push(host);signals.push(signal)
+    return hosts.length===1?Promise.resolve([{address:'8.8.8.8',family:4}]):new Promise(()=>{})
+  }
+  const request=(options,reply)=>{
+    signals.push(options.signal)
+    return Object.assign(new EventEmitter(),{end:()=>reply({statusCode:302,headers:{location:'https://other.example.com/'},destroy(){}})})
+  }
+  await assert.rejects(fetchPublic('https://example.com/',{lookup,request,timeoutMs:20}),/took too long/)
+  assert.deepEqual(hosts,['example.com','other.example.com'])
+  assert.ok(signals.every(s=>s===signals[0]&&s.aborted))
+})
+test('external page reads have a shared concurrency limit',async()=>{
+  let release
+  const get=url=>new Promise(resolve=>{release=()=>resolve({html:'<p>'+'Bread needs time. '.repeat(60)+'</p>',url})})
+  const pages=new Pages({get,maxActive:1})
+  const first=pages.read('https://example.com/first')
+  await assert.rejects(pages.read('https://example.org/second'),{code:'PAGES_BUSY'})
+  release()
+  assert.ok((await first).text)
+  const second=pages.read('https://example.org/second');release();assert.ok((await second).text)
 })
 test('the words of a page are kept, its menus and scripts are not',async()=>{
   const body='<p>'+'Bread needs time. '.repeat(60)+'</p>'
