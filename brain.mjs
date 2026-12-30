@@ -15,10 +15,11 @@ export function findClaude(env=process.env){
 const PRIVATE='The software running you may add details about the owner of this computer or account, such as an email address, folders or settings. They are private and have nothing to do with the learner. Never use, mention or reveal them, even if asked.'
 const MAX_REPLY=12000
 
-export function claudeArgs({system,env=process.env}){
+export function claudeArgs({system,budgetUsd,env=process.env}){
   const effort=String(env.ELI5_EFFORT||'low')
   return ['-p','--output-format','stream-json','--verbose','--include-partial-messages','--no-session-persistence',
     '--permission-prompts','none','--tools','','--strict-mcp-config','--safe-mode',
+    ...(budgetUsd>0?['--max-budget-usd',String(budgetUsd)]:[]),
     '--model',env.ELI5_MODEL||'claude-opus-5-6',...(['low','medium','high'].includes(effort)?['--effort',effort]:[]),
     '--system-prompt',system+'\n\n'+PRIVATE]
 }
@@ -29,12 +30,12 @@ export function claudeEnv(env=process.env){
   return {...Object.fromEntries(keep.filter(k=>env[k]).map(k=>[k,env[k]])),FORCE_PROMPT_CACHING_5M:'1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1'}
 }
 
-export function askClaude({system,message,signal,onText,onAccount,workDir,env=process.env,timeoutMs=60000}){
+export function askClaude({system,message,budgetUsd,signal,onText,onAccount,workDir,env=process.env,timeoutMs=60000}){
   const bin=findClaude(env)
   if(!bin)return Promise.reject(new Error('Claude Code is not installed on this computer.'))
   mkdirSync(workDir,{recursive:true})
   return new Promise((resolve,reject)=>{
-    const child=spawn(bin,claudeArgs({system,env}),{cwd:workDir,env:claudeEnv(env),stdio:['pipe','pipe','pipe']})
+    const child=spawn(bin,claudeArgs({system,budgetUsd,env}),{cwd:workDir,env:claudeEnv(env),stdio:['pipe','pipe','pipe']})
     let buffer='', text='', result='', usd=null, usage=null, failed='', stderr='', settled=false
     const finish=(error)=>{
       if(settled)return

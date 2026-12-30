@@ -36,40 +36,63 @@ export function normalizeUrl(input){
   return u.href
 }
 
-// One page, from a public address only. Each redirect is checked like the first address.
-export async function fetchPublic(url,{lookup=dns.lookup,request=https.request,hops=4,timeoutMs=12000}={}){
+async function resolveHost(host,{signal}){
+  const resolver=new dns.Resolver()
+  const cancel=()=>resolver.cancel()
+  signal.addEventListener('abort',cancel,{once:true})
+  try{
+    const [v4,v6]=await Promise.allSettled([resolver.resolve4(host),resolver.resolve6(host)])
+    if([v4,v6].some(r=>r.status==='rejected'&&r.reason.code!=='ENODATA'&&r.reason.code!=='ENOTFOUND'))return []
+    return [v4,v6].flatMap((r,i)=>r.status==='fulfilled'?r.value.map(address=>({address,family:i?6:4})):[])
+  }finally{signal.removeEventListener('abort',cancel)}
+}
+
+// One page, with a single deadline for DNS, redirects and the response.
+export async function fetchPublic(url,{lookup=resolveHost,request=https.request,hops=4,timeoutMs=12000}={}){
+  const stop=new AbortController(), {signal}=stop
+  let timer
+  const deadline=new Promise((_,reject)=>{
+    timer=setTimeout(()=>{const error=new Error('That site took too long.');stop.abort(error);reject(error)},timeoutMs)
+  })
+  try{return await Promise.race([readPublic(url,{lookup,request,hops,signal}),deadline])}
+  catch(e){throw signal.aborted?signal.reason:e}
+  finally{clearTimeout(timer)}
+}
+
+async function readPublic(url,{lookup,request,hops,signal}){
   const u=new URL(url)
-  const found=await lookup(u.hostname,{all:true}).catch(()=>[])
+  const found=await lookup(u.hostname,{all:true,signal}).catch(()=>[])
+  signal.throwIfAborted()
   if(!found.length)throw new Error('That address does not exist.')
   if(!found.every(a=>isPublicAddress(a.address)))throw new Error('That address is not on the public web.')
   const pin=found[0]
   const reply=await new Promise((ok,no)=>{
-    const req=request({host:u.hostname,servername:u.hostname,port:443,path:u.pathname+u.search,method:'GET',timeout:timeoutMs,
+    const req=request({host:u.hostname,servername:u.hostname,port:443,path:u.pathname+u.search,method:'GET',signal,
       headers:{'User-Agent':'eli5 (reads one article when a person asks for it)',Accept:'text/html,application/xhtml+xml,text/plain;q=0.8','Accept-Encoding':'gzip, br','Accept-Language':'en'},
       // The address that was just checked, not a second look-up that could answer differently.
       lookup:(host,options,done)=>options?.all?done(null,[{address:pin.address,family:pin.family}]):done(null,pin.address,pin.family)
     },res=>{
-      const fail=why=>{res.destroy();no(new Error(why))}
-      if([301,302,303,307,308].includes(res.statusCode)&&res.headers.location){res.resume();return ok({to:res.headers.location})}
+      let stream=res
+      const fail=why=>{stream.destroy();res.destroy();no(new Error(why))}
+      if([301,302,303,307,308].includes(res.statusCode)&&res.headers.location){ok({to:res.headers.location});return res.destroy()}
       if(res.statusCode!==200)return fail(`That site answered ${res.statusCode}.`)
       if(!/^(?:text\/html|application\/xhtml\+xml|text\/plain)\b/i.test(res.headers['content-type']||''))return fail('That address is not a page of text.')
       const packed=String(res.headers['content-encoding']||'').toLowerCase()
-      const stream=packed==='gzip'?res.pipe(zlib.createGunzip()):packed==='br'?res.pipe(zlib.createBrotliDecompress()):packed==='deflate'?res.pipe(zlib.createInflate()):res
+      stream=packed==='gzip'?res.pipe(zlib.createGunzip()):packed==='br'?res.pipe(zlib.createBrotliDecompress()):packed==='deflate'?res.pipe(zlib.createInflate()):res
       const chunks=[];let size=0
+      res.on('error',()=>fail('That page could not be read.'))
       stream.on('data',c=>{size+=c.length;if(size>MAX_BYTES)return fail('That page is too large.');chunks.push(c)})
       stream.on('end',()=>ok({html:Buffer.concat(chunks).toString('utf8')}))
       stream.on('error',()=>fail('That page could not be read.'))
     })
-    const clock=setTimeout(()=>req.destroy(new Error('That site took too long.')),timeoutMs+3000)
-    req.on('timeout',()=>req.destroy(new Error('That site took too long.')))
     req.on('error',e=>no(/took too long|answered|not a page|too large|could not be read/.test(e.message)?e:new Error('That site could not be reached.')))
-    req.on('close',()=>clearTimeout(clock))
     req.end()
   })
   if(reply.html!==undefined)return {html:reply.html,url:u.href}
   const next=hops>0&&normalizeUrl(new URL(reply.to,u).href)
   if(!next)throw new Error('That address leads somewhere eli5 does not go.')
-  return fetchPublic(next,{lookup,request,hops:hops-1,timeoutMs})
+  signal.throwIfAborted()
+  return readPublic(next,{lookup,request,hops:hops-1,signal})
 }
 
 // The title and the words of a page, without its menus, scripts and forms.
@@ -85,11 +108,15 @@ export function pageText(html){
 }
 
 export class Pages {
-  constructor({get=fetchPublic,now=Date.now}={}){Object.assign(this,{get,now,kept:new Map()})}
+  constructor({get=fetchPublic,now=Date.now,maxActive=2}={}){Object.assign(this,{get,now,maxActive,active:0,kept:new Map()})}
   async read(url){
     const kept=this.kept.get(url)
     if(kept&&this.now()-kept.at<KEEP_MS)return kept.page
-    const {html,url:final}=await this.get(url)
+    if(this.active>=this.maxActive)throw Object.assign(new Error('Eli is busy reading other pages. Try again in a few seconds.'),{code:'PAGES_BUSY'})
+    this.active++
+    let reply
+    try{reply=await this.get(url)}finally{this.active--}
+    const {html,url:final}=reply
     const host=new URL(final).hostname.replace(/^www\./,''), {title,text,cut}=pageText(html)
     if(text.length<400)throw new Error('There is no article to read at that address.')
     const page={url,host,title:title||host,date:null,text,cut}
