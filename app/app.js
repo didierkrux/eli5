@@ -87,6 +87,8 @@ function route(){
   mic?.cancel();asking(false)
   if(path==='/share')return shared()
   const topic=topicOf(path.match(LEARN)?.[1]), reads=hereRef()
+  // Vitalik's articles always show their full address, whichever way they were opened.
+  if(ARTICLE.test(path)){window.history.replaceState(null,'','/https://vitalik.eth.limo'+path+location.search);return route()}
   if(!me.level){
     waitingPath=topic||reads?path+location.search:null
     view('welcome');if(!reads)document.title=TITLE
