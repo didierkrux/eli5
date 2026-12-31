@@ -68,6 +68,8 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
   const origin=publicUrl?.origin??null, remote=!!origin
   const trustCloudflare=String(env.TRUST_CLOUDFLARE??'0')==='1'
   const open=String(env.OPEN??'1')!=='0'
+  // Off by default: reading any page would show this computer's address to that site.
+  const web=String(env.ANY_PAGE??'0')==='1'
   limits??=new Limits({file:join(stateDir,'usage.json'),limits:readLimits(env)})
   // New instructions make new answers.
   answers??=new Answers({file:join(stateDir,'answers.json'),version:createHash('sha1').update('shared-context-v2\n'+instructions(LEVELS[0])+LEVELS.map(l=>l.how).join()).digest('hex').slice(0,12)})
@@ -82,8 +84,8 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
     const url=normalizeUrl(text)
     if(!url)return null
     const u=new URL(url)
-    if(VITALIK.has(u.hostname)||(origin&&u.host===new URL(origin).host))return ARTICLE_PATH.test(u.pathname)?{path:u.pathname}:VITALIK.has(u.hostname)?{url}:null
-    return {url}
+    if(VITALIK.has(u.hostname)||(origin&&u.host===new URL(origin).host))return ARTICLE_PATH.test(u.pathname)?{path:u.pathname}:web&&VITALIK.has(u.hostname)?{url}:null
+    return web?{url}:null
   }
   let lastAsk=0
 
@@ -137,6 +139,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
     // A question that is nothing but a link asks for that page to be explained.
     const linked=!topic&&!tune&&/^https?:\/\/\S+$/i.test(question)?readRef(question):null
     if(linked)question=''
+    if(!web&&!topic&&!linked&&(/^https?:\/\/\S+$/i.test(question)||/^\/?https?:/i.test(String(data.article||''))&&!readRef(data.article)))return {status:400,error:'I only read Vitalik’s articles. Paste a link from vitalik.eth.limo, or ask me a question.'}
     const ref=linked||(topic?null:readRef(data.article))
     let path=ref?.path||null, url=ref?.url||null
     const history=(Array.isArray(data.history)?data.history:[]).slice(-6).map(h=>({q:clean(h?.q,300),a:clean(h?.a,1200)})).filter(h=>h.q&&h.a)
@@ -318,7 +321,7 @@ export function createServer({stateDir=join(ROOT,'work'),env=process.env,ask=ask
           const me=meOf(req)
           if(me.level)set.push(cookie('eli5_me',Buffer.from(JSON.stringify(me)).toString('base64url'),remote))
           if(set.length)res.setHeader('Set-Cookie',set)
-          return send(200,{version:VERSION,me,levels:LEVELS.map(({id,name,short})=>({id,name,short})),topics:TOPICS,chapters:CHAPTERS,mic:canListen(),voice:hasVoice(),open:open||!remote})
+          return send(200,{version:VERSION,me,levels:LEVELS.map(({id,name,short})=>({id,name,short})),topics:TOPICS,chapters:CHAPTERS,mic:canListen(),voice:hasVoice(),open:open||!remote,web})
         }
         if(pathname==='/list')return send(200,{articles:(await articles.all()).map(({path,title,date})=>({path,title,date}))})
         if(pathname==='/version')return send(200,{version:VERSION})

@@ -21,7 +21,7 @@ function refOf(text){
     const u=new URL(s.replace(/^https?:\/+/i,'https://'));u.hash=''
     if(!u.hostname.includes('.')||u.username||u.port)return null
     if((VITALIK.test(u.hostname)||u.host===location.host)&&ARTICLE.test(u.pathname))return u.pathname
-    return u.host===location.host?null:'/'+u.href
+    return u.host===location.host||!boot?.web?null:'/'+u.href
   }catch{return null}
 }
 const hereRef=()=>refOf(location.pathname+location.search)
@@ -110,7 +110,7 @@ function route(){
     if(new URLSearchParams(location.search).has('ask')){window.history.replaceState(null,'','/');asking(true)}
   }else if(name==='articles'){
     document.title='Vitalik’s articles, explained simply · eli5';showArticles()
-    say('Pick an article, or paste the link of any article. I’ll give you the simple version.')
+    say(boot.web?'Pick an article, or paste the link of any article. I’ll give you the simple version.':'Pick one of Vitalik’s articles. I’ll give you the simple version.')
   }else{
     document.title='My progress · eli5';drawProgress()
     say(ideas.length?`You already know ${ideas.length} ${ideas.length===1?'idea':'ideas'}. Nice work!`:'Nothing here yet. Pick a first topic, and it will show up here.')
@@ -434,7 +434,7 @@ function drawArticles(){
     const head=a.date.slice(0,4)!==year?make('h2','',year=a.date.slice(0,4)):null
     return [head,b].filter(Boolean)
   }))
-  if(!found.length)$('#articleList').append(make('p','lead',link?'That link is not on Vitalik’s list of articles.':'No title matches. Try another word.'))
+  if(!found.length)$('#articleList').append(make('p','lead',link||/^\s*https?:\/\//i.test(typed)?'That link is not on Vitalik’s list of articles.':'No title matches. Try another word.'))
 }
 
 // ---- Sound and microphone
